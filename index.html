@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <meta name="theme-color" content="#080a0f" />
+  <title>网页钢琴 · Piano</title>
+  <meta name="description" content="纯前端网页钢琴：可触摸弹奏、电脑键盘演奏，并支持导入 MIDI 自动演奏。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1320'/%3E%3Crect x='5' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='10' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='15' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='20' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='25' y='7' width='3' height='18' fill='%23f2efe7'/%3E%3Crect x='8' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='13' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='23' y='7' width='3' height='11' fill='%23171b24'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <div id="app">
+    <header id="top">
+      <button id="settings" class="chip" type="button" aria-haspopup="dialog">⚙ 设置</button>
+      <div class="brand">🎹 <span>钢琴</span></div>
+      <div id="readout" class="readout">轻点琴键开始</div>
+      <span class="kbdhint">A–K 弹奏 · Z/X 换八度</span>
+    </header>
+
+    <main id="stage" aria-label="钢琴键盘">
+      <div id="keys">
+        <div class="whites"></div>
+        <div class="blacks"></div>
+      </div>
+    </main>
+
+    <footer id="dock">
+      <button class="icon" id="scrollL" type="button" aria-label="向左一个八度">‹</button>
+      <button class="icon" id="scrollR" type="button" aria-label="向右一个八度">›</button>
+
+      <div id="transport" class="transport" hidden>
+        <button class="icon" id="midiPlay" type="button" aria-label="播放">▶</button>
+        <button class="icon" id="midiStop" type="button" aria-label="停止">⏹</button>
+        <div class="t-info">
+          <div id="midiName" class="t-name">—</div>
+          <div class="t-bar"><i id="midiProgress"></i></div>
+        </div>
+        <span id="midiTime" class="t-time">0:00</span>
+      </div>
+
+      <span class="dock-hint">左右滑动键盘换八度</span>
+    </footer>
+
+    <div id="sheetMask" class="sheet-mask" hidden>
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="设置">
+        <header class="sheet-head">
+          <span class="t">⚙ 设置</span>
+          <button id="sheetClose" class="icon" type="button" aria-label="关闭">✕</button>
+        </header>
+
+        <div class="sheet-body">
+          <div class="row">
+            <span class="k">🔊 音量</span>
+            <input id="volume" type="range" min="0" max="100" value="80" aria-label="音量" />
+          </div>
+
+          <div class="row">
+            <span class="k">🦶 延音</span>
+            <button id="sustain" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="延音"><i></i></button>
+          </div>
+
+          <div class="row">
+            <span class="k">🌫 混响</span>
+            <button id="reverb" class="toggle" type="button" role="switch" aria-pressed="true" aria-label="混响"><i></i></button>
+          </div>
+
+          <div class="row">
+            <span class="k">🏷 音名</span>
+            <button id="labels" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="显示音名"><i></i></button>
+          </div>
+
+          <div class="row">
+            <span class="k">🔍 键盘大小</span>
+            <input id="zoom" type="range" min="0" max="100" value="0" aria-label="键盘大小" />
+            <span id="zoomVal" class="val">自动</span>
+          </div>
+
+          <div class="divider"></div>
+          <div class="section-title">MIDI 自动演奏</div>
+
+          <div class="row">
+            <span class="k">🎯 跟随琴键</span>
+            <button id="midiFollow" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="播放时跟随琴键"><i></i></button>
+          </div>
+
+          <button id="importMidi" class="chip block" type="button">📂 导入 MIDI 文件</button>
+          <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,application/x-midi" hidden />
+          <div id="midiStatus" class="midi-status" hidden></div>
+
+          <p class="hint">导入后会自动弹奏，底栏出现播放 / 停止与进度条。首次点击琴键后浏览器才允许发声。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <noscript>这个页面需要启用 JavaScript 才能弹奏。</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
