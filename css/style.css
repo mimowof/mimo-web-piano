@@ -579,3 +579,98 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- 滑奏锁 ---------- */
+#stage.glide {
+  touch-action: none;
+}
+
+#glideLock {
+  font-size: 12px;
+  padding: 0 10px;
+}
+
+.top-icon {
+  width: 30px;
+  height: 30px;
+  font-size: 15px;
+  flex: 0 0 auto;
+}
+
+.chip.ghost {
+  background: transparent;
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--dim);
+}
+
+/* ---------- 横屏提示 ---------- */
+.rotate-hint {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 6, 11, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.rotate-card {
+  width: 100%;
+  max-width: 300px;
+  padding: 22px 20px 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: #141a24;
+  text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, 0.55);
+  animation: sheet-up 0.24s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+
+.rotate-icon {
+  font-size: 30px;
+  line-height: 1;
+  margin-bottom: 10px;
+  color: var(--accent);
+}
+
+.rotate-title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.rotate-desc {
+  margin: 0 0 16px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.rotate-card .chip.block {
+  margin-bottom: 8px;
+}
+
+/* 横屏时收紧上下留白，把空间都给键盘 / 卷帘 */
+@media (orientation: landscape) and (max-height: 560px) {
+  #top {
+    padding-top: calc(4px + env(safe-area-inset-top));
+    padding-bottom: 4px;
+  }
+
+  .brand span {
+    display: none;
+  }
+
+  #dock {
+    padding-top: 4px;
+    padding-bottom: calc(4px + env(safe-area-inset-bottom));
+  }
+
+  .dock-hint,
+  .kbdhint {
+    display: none;
+  }
+}

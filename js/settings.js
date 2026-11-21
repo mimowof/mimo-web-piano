@@ -9,6 +9,7 @@ export const DEFAULTS = {
   labels: false,
   zoom: 0,
   follow: false,
+  glide: true,
 };
 
 export class Settings {

@@ -20,6 +20,7 @@ export class Keybed extends EventTarget {
     this.blackEls = [];
     this.pointers = new Map();
     this.zoom = 0;
+    this.glide = true; // 手指按住后横向滑动是否连奏
     this.whiteWidth = 48;
 
     this.#build();
@@ -75,8 +76,8 @@ export class Keybed extends EventTarget {
 
     stage.addEventListener('pointermove', (event) => {
       if (!this.pointers.has(event.pointerId)) return;
-      // 触摸时优先让用户横向滑动换八度，不做滑奏
-      if (event.pointerType === 'touch') return;
+      // 触摸：滑奏关掉时才让位给横向滚动
+      if (event.pointerType === 'touch' && !this.glide) return;
 
       const current = this.pointers.get(event.pointerId);
       const under = document.elementFromPoint(event.clientX, event.clientY);
@@ -117,6 +118,12 @@ export class Keybed extends EventTarget {
   setZoom(zoom) {
     this.zoom = zoom;
     this.layout();
+  }
+
+  /** 滑奏开关：开着时按住横向拖动会一路弹过去；关掉时拖动用于滚动键盘。 */
+  setGlide(on) {
+    this.glide = on;
+    this.stage.classList.toggle('glide', on);
   }
 
   #visibleKeyCount(available) {

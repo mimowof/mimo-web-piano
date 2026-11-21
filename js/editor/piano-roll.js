@@ -165,24 +165,33 @@ export class PianoRoll {
       ctx.stroke();
     }
 
-    // 纵向网格
+    // 纵向网格：按缩放自适应细分，线距太小时自动放宽，避免糊成一片
     const firstBeat = this.scrollX / this.ppb;
     const lastBeat = (this.scrollX + width) / this.ppb;
-    const step = this.gridStep;
-    const startBeat = Math.floor(firstBeat / step) * step;
 
-    for (let beat = startBeat; beat <= lastBeat + step; beat += step) {
+    let step = this.gridStep;
+    while (step * this.ppb < 9) step *= 2; // 太密 → 放宽
+    while (step * this.ppb > 90 && step > 0.125) step /= 2; // 太稀 → 加密到 1/32
+
+    this.drawStep = step;
+
+    const firstIndex = Math.floor(firstBeat / step);
+    const lastIndex = Math.ceil(lastBeat / step);
+
+    for (let i = firstIndex; i <= lastIndex; i += 1) {
+      const beat = i * step;
       const x = Math.round(this.xOfBeat(beat)) + 0.5;
-      if (x < 0 || x > width) continue;
+      if (x < -1 || x > width + 1) continue;
 
-      const isBar = Math.abs(beat % 4) < 1e-6;
-      const isQuarter = Math.abs(beat % 1) < 1e-6;
+      const isBar = Math.abs(beat / 4 - Math.round(beat / 4)) < 1e-9;
+      const isQuarter = Math.abs(beat - Math.round(beat)) < 1e-9;
 
       ctx.strokeStyle = isBar
         ? 'rgba(150,180,220,.5)'
         : isQuarter
-          ? 'rgba(130,160,200,.25)'
-          : 'rgba(130,160,200,.1)';
+          ? 'rgba(130,160,200,.22)'
+          : 'rgba(130,160,200,.09)';
+      ctx.lineWidth = isBar ? 1.4 : 1;
       ctx.beginPath();
       ctx.moveTo(x, 0);
       ctx.lineTo(x, height);
@@ -198,6 +207,18 @@ export class PianoRoll {
     ctx.moveTo(0, HEADER_BAND + 0.5);
     ctx.lineTo(width, HEADER_BAND + 0.5);
     ctx.stroke();
+
+    // 窄带里画小节号，方便定位
+    ctx.font = '9px system-ui, -apple-system, sans-serif';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = 'rgba(150, 180, 220, 0.7)';
+    for (let i = firstIndex; i <= lastIndex; i += 1) {
+      const beat = i * step;
+      if (Math.abs(beat / 4 - Math.round(beat / 4)) > 1e-9) continue;
+      const x = Math.round(this.xOfBeat(beat));
+      if (x < -20 || x > width) continue;
+      ctx.fillText(String(Math.round(beat / 4) + 1), x + 4, 8);
+    }
 
     // 音符：当前音轨画在最上层
     const draws = [];

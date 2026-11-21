@@ -204,12 +204,32 @@ bindToggle('midiFollow', settings.get('follow'), (on) => {
 $('scrollL').addEventListener('click', () => keybed.scrollByOctave(-1));
 $('scrollR').addEventListener('click', () => keybed.scrollByOctave(1));
 
+/* ---------------- 滑奏锁 ---------------- */
+
+const glideLock = $('glideLock');
+
+function applyGlide(on) {
+  glideLock.setAttribute('aria-pressed', String(on));
+  glideLock.textContent = on ? '🔒 滑奏' : '↔ 滑动';
+  glideLock.setAttribute(
+    'aria-label',
+    on ? '已锁定滑奏：点按弹出音符，横向拖动连奏；点一下改为滑动键盘' : '滑动键盘模式：点一下改为滑奏',
+  );
+  keybed.setGlide(on);
+  settings.set('glide', on);
+}
+
+glideLock.addEventListener('click', () => {
+  applyGlide(glideLock.getAttribute('aria-pressed') !== 'true');
+});
+
 /* ---------------- 启动 ---------------- */
 
 audio.setSustain(settings.get('sustain'));
 keybed.setLabelsVisible(settings.get('labels'));
 applyVolume(settings.get('volume'));
 applyZoom(settings.get('zoom'));
+applyGlide(settings.get('glide'));
 
 requestAnimationFrame(() => keybed.centerOn(60));
 
@@ -275,3 +295,68 @@ function setMode(next) {
 modeToggle.addEventListener('click', () => {
   setMode(mode === 'editor' ? 'perform' : 'editor');
 });
+
+
+/* ---------------- 横屏 ---------------- */
+
+const rotateHint = $('rotateHint');
+const ROTATE_KEY = 'web-piano:rotate-hint';
+
+function isPortraitPhone() {
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+  return coarse && window.innerHeight > window.innerWidth;
+}
+
+async function goLandscape() {
+  rotateHint.hidden = true;
+  try {
+    sessionStorage.setItem(ROTATE_KEY, '1');
+  } catch {
+    // 隐私模式下忽略
+  }
+
+  try {
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      await document.documentElement.requestFullscreen();
+    }
+  } catch {
+    // 全屏被拒绝就算了，下面再尝试锁定方向
+  }
+
+  try {
+    await screen.orientation?.lock?.('landscape');
+    return true;
+  } catch {
+    // 浏览器不支持方向锁（iOS 常见），提示用户手动旋转
+    showStatus('请把手机横过来');
+    return false;
+  }
+}
+
+function maybeShowRotateHint() {
+  if (!isPortraitPhone()) return;
+  try {
+    if (sessionStorage.getItem(ROTATE_KEY)) return;
+  } catch {
+    // 读不到就直接显示
+  }
+  rotateHint.hidden = false;
+}
+
+$('rotateBtn').addEventListener('click', goLandscape);
+$('rotateGo').addEventListener('click', goLandscape);
+$('rotateSkip').addEventListener('click', () => {
+  rotateHint.hidden = true;
+  try {
+    sessionStorage.setItem(ROTATE_KEY, '1');
+  } catch {
+    // 忽略
+  }
+});
+
+window.addEventListener('orientationchange', () => {
+  if (!isPortraitPhone()) rotateHint.hidden = true;
+});
+
+// 首屏稍等一下再问，避免和布局抖动抢戏
+setTimeout(maybeShowRotateHint, 700);
