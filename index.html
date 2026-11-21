@@ -5,14 +5,16 @@
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
   <meta name="theme-color" content="#080a0f" />
   <title>网页钢琴 · Piano</title>
-  <meta name="description" content="纯前端网页钢琴：可触摸弹奏、电脑键盘演奏，并支持导入 MIDI 自动演奏。" />
+  <meta name="description" content="纯前端网页钢琴：可触摸弹奏、电脑键盘演奏，也自带钢琴卷帘编曲器，支持导入导出多轨 MIDI。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1320'/%3E%3Crect x='5' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='10' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='15' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='20' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='25' y='7' width='3' height='18' fill='%23f2efe7'/%3E%3Crect x='8' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='13' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='23' y='7' width='3' height='11' fill='%23171b24'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/editor.css" />
 </head>
 <body>
   <div id="app">
     <header id="top">
       <button id="settings" class="chip" type="button" aria-haspopup="dialog">⚙ 设置</button>
+      <button id="modeToggle" class="chip mode-chip" type="button" aria-pressed="false">🎼 编曲</button>
       <div class="brand">🎹 <span>钢琴</span></div>
       <div id="readout" class="readout">轻点琴键开始</div>
       <span class="kbdhint">A–K 弹奏 · Z/X 换八度</span>
@@ -42,6 +44,59 @@
       <span class="dock-hint">左右滑动键盘换八度</span>
     </footer>
 
+    <!-- ==================== 编曲模式 ==================== -->
+    <section id="editor" hidden aria-label="编曲模式">
+      <div id="editorBar">
+        <button id="edPlay" class="icon" type="button" aria-label="播放">▶</button>
+        <button id="edStop" class="icon" type="button" aria-label="停止">⏹</button>
+
+        <label class="ed-field">BPM
+          <input id="edBpm" type="number" min="20" max="300" step="1" value="120" />
+        </label>
+
+        <label class="ed-field">网格
+          <select id="edGrid">
+            <option value="1">1/4</option>
+            <option value="0.5">1/8</option>
+            <option value="0.25" selected>1/16</option>
+            <option value="0.125">1/32</option>
+          </select>
+        </label>
+
+        <button id="edZoomOut" class="icon" type="button" aria-label="时间轴缩小">－</button>
+        <button id="edZoomIn" class="icon" type="button" aria-label="时间轴放大">＋</button>
+        <button id="edRowOut" class="icon" type="button" aria-label="音高行变矮">▾</button>
+        <button id="edRowIn" class="icon" type="button" aria-label="音高行变高">▴</button>
+
+        <button id="edHand" class="chip" type="button" aria-pressed="false">✋ 移动</button>
+        <button id="edDelete" class="chip" type="button">删除</button>
+        <button id="edImport" class="chip" type="button">📂 导入 MIDI</button>
+        <button id="edExport" class="chip" type="button">导出 MIDI</button>
+
+        <span id="edPos" class="ed-pos">1:1</span>
+      </div>
+
+      <div id="editorMain">
+        <aside id="trackPanel">
+          <div class="track-head">
+            <span>音轨</span>
+            <button id="edAddTrack" class="track-mini" type="button" aria-label="添加音轨">＋</button>
+          </div>
+          <div id="trackList"></div>
+        </aside>
+
+        <div id="rollArea">
+          <canvas id="rollKeys" aria-label="音高键盘"></canvas>
+          <canvas id="rollCanvas" tabindex="0" aria-label="钢琴卷帘编辑区"></canvas>
+        </div>
+      </div>
+
+      <div id="edHint" class="ed-hint">点空白处新建音符，拖右侧边缘改长度；拖谱面最上方那条窄带可移动音轨线</div>
+
+      <input id="importFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,application/x-midi" hidden />
+    </section>
+
+    <!-- ==================== 设置面板 ==================== -->
     <div id="sheetMask" class="sheet-mask" hidden>
       <div class="sheet" role="dialog" aria-modal="true" aria-label="设置">
         <header class="sheet-head">
@@ -77,7 +132,7 @@
           </div>
 
           <div class="divider"></div>
-          <div class="section-title">MIDI 自动演奏</div>
+          <div class="section-title">MIDI 自动演奏（演奏模式）</div>
 
           <div class="row">
             <span class="k">🎯 跟随琴键</span>
@@ -88,11 +143,13 @@
           <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,application/x-midi" hidden />
           <div id="midiStatus" class="midi-status" hidden></div>
 
-          <p class="hint">导入后会自动弹奏，底栏出现播放 / 停止与进度条。首次点击琴键后浏览器才允许发声。</p>
+          <p class="hint">演奏模式里导入 MIDI 会直接弹奏；要编辑、多轨编曲请切到「编曲」模式。</p>
         </div>
       </div>
     </div>
+
   </div>
+
 
   <noscript>这个页面需要启用 JavaScript 才能弹奏。</noscript>
   <script type="module" src="js/main.js"></script>

@@ -9,6 +9,7 @@ import { MidiPlayer } from './player.js';
 import { Settings } from './settings.js';
 import { parseMidiFile } from './midi.js';
 import { noteName, noteFreq } from './notes.js';
+import { Editor } from './editor/editor.js';
 
 const ZOOM_MAX_KEYS = 18;
 const ZOOM_MIN_KEYS = 5;
@@ -230,3 +231,47 @@ window.addEventListener('orientationchange', () => {
 });
 
 window.addEventListener('blur', () => keybed.releasePointers());
+
+/* ---------------- 模式切换：演奏 / 编曲 ---------------- */
+
+const editor = new Editor({ audio });
+const modeToggle = $('modeToggle');
+const dockEl = $('dock');
+
+let editorReady = false;
+let mode = 'perform';
+
+function setMode(next) {
+  if (next === mode) return;
+  mode = next;
+
+  const editing = mode === 'editor';
+
+  modeToggle.setAttribute('aria-pressed', String(editing));
+  modeToggle.textContent = editing ? '🎹 演奏' : '🎼 编曲';
+
+  stage.hidden = editing;
+  dockEl.hidden = editing;
+
+  if (editing) {
+    // 进编曲模式时，别让演奏模式的电脑键盘继续误触发发声
+    player.stop();
+    computerKeys.detach();
+    keybed.releasePointers();
+
+    if (!editorReady) {
+      editor.init();
+      editorReady = true;
+    }
+    editor.show();
+  } else {
+    if (editorReady) editor.hide();
+    computerKeys.attach();
+    keybed.layout();
+    keybed.centerOn(60);
+  }
+}
+
+modeToggle.addEventListener('click', () => {
+  setMode(mode === 'editor' ? 'perform' : 'editor');
+});

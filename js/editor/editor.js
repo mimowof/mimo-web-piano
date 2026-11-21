@@ -1,0 +1,382 @@
+// 编曲模式的控制器：把工具栏、音轨列表、钢琴卷帘、播放引擎、导入流程接在一起。
+
+import { PianoRoll } from './piano-roll.js';
+import { TrackList } from './track-list.js';
+import { Sequencer } from './sequencer.js';
+import { createProject, createTrack } from './project.js';
+import { parseMidiToProject } from '../midi-import.js';
+import { exportProjectToMidi, suggestFileName } from '../midi-export.js';
+
+const MIN_BPM = 20;
+const MAX_BPM = 300;
+const DOUBLE_CLICK_MS = 350;
+
+export class Editor {
+  constructor({ audio }) {
+    this.audio = audio;
+    this.project = createProject();
+    this.activeTrackId = this.project.tracks[0].id;
+    this.animationId = null;
+    this.visible = false;
+    this.scrubActive = new Set();
+    this.scrubTimer = null;
+
+    this.el = {
+      root: document.getElementById('editor'),
+      play: document.getElementById('edPlay'),
+      stop: document.getElementById('edStop'),
+      bpm: document.getElementById('edBpm'),
+      grid: document.getElementById('edGrid'),
+      zoomIn: document.getElementById('edZoomIn'),
+      zoomOut: document.getElementById('edZoomOut'),
+      zoomRowIn: document.getElementById('edRowIn'),
+      zoomRowOut: document.getElementById('edRowOut'),
+      hand: document.getElementById('edHand'),
+      del: document.getElementById('edDelete'),
+      importBtn: document.getElementById('edImport'),
+      exportBtn: document.getElementById('edExport'),
+      position: document.getElementById('edPos'),
+      addTrack: document.getElementById('edAddTrack'),
+      trackList: document.getElementById('trackList'),
+      rollArea: document.getElementById('rollArea'),
+      rollCanvas: document.getElementById('rollCanvas'),
+      rollKeys: document.getElementById('rollKeys'),
+      hint: document.getElementById('edHint'),
+      importFile: document.getElementById('importFile'),
+    };
+
+    this.roll = null;
+    this.tracks = null;
+    this.sequencer = null;
+  }
+
+  init() {
+    const host = {
+      getProject: () => this.project,
+      getActiveTrackId: () => this.activeTrackId,
+      setActiveTrack: (id) => {
+        this.activeTrackId = id;
+        this.roll?.render();
+      },
+      onChange: () => {
+        this.tracks?.render();
+        this.roll?.render();
+      },
+      onStatus: (text) => this.setHint(text),
+      onSelectionChange: () => {},
+      seek: (beat) => this.seek(beat),
+      seekEnd: () => this.seekEnd(),
+    };
+
+    this.roll = new PianoRoll({
+      canvas: this.el.rollCanvas,
+      keysCanvas: this.el.rollKeys,
+      host,
+    });
+
+    this.tracks = new TrackList({ container: this.el.trackList, host });
+
+    this.sequencer = new Sequencer({
+      getProject: () => this.project,
+      audio: this.audio,
+    });
+    this.sequencer.onEnd = () => this.handlePlaybackEnd();
+
+    this.bindToolbar();
+    this.bindImport();
+    this.bindShortcuts();
+
+    window.addEventListener('resize', () => {
+      if (this.visible) this.roll.resize();
+    });
+
+    this.tracks.render();
+    this.syncControls();
+  }
+
+  /* ---------------- 显示 / 隐藏 ---------------- */
+
+  show() {
+    this.visible = true;
+    this.el.root.hidden = false;
+    requestAnimationFrame(() => {
+      this.roll.resize();
+      this.roll.render();
+    });
+  }
+
+  hide() {
+    this.visible = false;
+    this.stop();
+    this.el.root.hidden = true;
+  }
+
+  /* ---------------- 工具栏 ---------------- */
+
+  bindToolbar() {
+    const { el } = this;
+
+    el.play.addEventListener('click', () => this.play());
+
+    // 单击停止；快速双击则停止并回到卷帘开头
+    let lastStopAt = 0;
+    el.stop.addEventListener('click', () => {
+      const now = Date.now();
+      const isDouble = now - lastStopAt < DOUBLE_CLICK_MS;
+      lastStopAt = isDouble ? 0 : now;
+
+      this.stop();
+
+      if (isDouble) {
+        this.roll.goToStart();
+        this.el.position.textContent = '1:1';
+        this.setHint('已回到开头');
+      }
+    });
+
+    el.bpm.addEventListener('change', () => {
+      const value = Number(el.bpm.value);
+      const bpm = Math.max(MIN_BPM, Math.min(MAX_BPM, Number.isFinite(value) ? value : 120));
+      this.project.bpm = Math.round(bpm);
+      el.bpm.value = String(this.project.bpm);
+      this.setHint(`速度 ${this.project.bpm} BPM`);
+    });
+
+    el.grid.addEventListener('change', () => {
+      this.roll.setGridStep(Number(el.grid.value) || 0.25);
+    });
+
+    el.zoomIn.addEventListener('click', () => this.roll.zoom(1.25));
+    el.zoomOut.addEventListener('click', () => this.roll.zoom(1 / 1.25));
+    el.zoomRowIn.addEventListener('click', () => this.roll.zoomRows(1.2));
+    el.zoomRowOut.addEventListener('click', () => this.roll.zoomRows(1 / 1.2));
+
+    el.hand.addEventListener('click', () => {
+      const next = el.hand.getAttribute('aria-pressed') !== 'true';
+      el.hand.setAttribute('aria-pressed', String(next));
+      this.roll.setHandMode(next);
+    });
+
+    el.del.addEventListener('click', () => {
+      if (!this.roll.deleteSelected()) this.setHint('先点选一个音符');
+    });
+
+    el.addTrack.addEventListener('click', () => this.addTrack());
+    el.exportBtn.addEventListener('click', () => this.handleExport());
+  }
+
+  bindShortcuts() {
+    window.addEventListener('keydown', (event) => {
+      if (!this.visible) return;
+      if (event.key !== 'Delete' && event.key !== 'Backspace') return;
+
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      if (this.roll?.selected) {
+        event.preventDefault();
+        this.roll.deleteSelected();
+      }
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (!this.visible) return;
+      if (event.code !== 'Space') return;
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      event.preventDefault();
+      if (this.sequencer?.isPlaying) this.stop();
+      else this.play();
+    });
+  }
+
+  /* ---------------- 导入 ---------------- */
+
+  bindImport() {
+    const { el } = this;
+
+    el.importBtn.addEventListener('click', () => el.importFile.click());
+
+    el.importFile.addEventListener('change', () => {
+      const file = el.importFile.files?.[0];
+      el.importFile.value = '';
+      if (file) this.handleImport(file);
+    });
+  }
+
+  async handleImport(file) {
+    try {
+      const project = parseMidiToProject(await file.arrayBuffer());
+      this.loadProject(project);
+      this.setHint(`已导入 ${file.name} · ${project.tracks.length} 个音轨（替换了整个工程）`);
+    } catch (error) {
+      this.setHint(`导入失败：${error.message || error}`);
+    }
+  }
+
+  /* ---------------- 播放 ---------------- */
+
+  play() {
+    this.audio.ensure();
+    this.releaseScrub();
+
+    const from = this.roll.playhead > 0 ? this.roll.playhead : 0;
+    this.sequencer.play(from);
+    this.roll.setPlaying(true);
+    this.startAnimation();
+    this.setHint(from > 0 ? `▶ 从 ${formatPosition(from)} 开始播放` : '▶ 播放中');
+  }
+
+  stop() {
+    this.sequencer?.stop();
+    this.stopAnimation();
+    this.releaseScrub();
+    this.roll?.setPlaying(false);
+    if (this.el.position) {
+      this.el.position.textContent = formatPosition(this.roll?.playhead || 0);
+    }
+  }
+
+  /* ---------------- 音轨线（扫描线） ---------------- */
+
+  /** 拖动标尺时调用：音轨线移到 beat，并把线下的音「扫」出来发声。 */
+  seek(beat) {
+    if (this.sequencer.isPlaying) this.stop();
+
+    this.audio.ensure();
+    this.roll.playhead = beat;
+    this.roll.render();
+
+    if (this.el.position) this.el.position.textContent = formatPosition(beat);
+
+    this.scrubTo(beat);
+  }
+
+  /** 找出音轨线下方的音：新进入的发声，离开的收声。 */
+  scrubTo(beat) {
+    const active = new Set();
+
+    for (const track of this.project.tracks) {
+      if (track.muted) continue;
+      for (const note of track.notes) {
+        if (beat >= note.start - 1e-9 && beat < note.start + note.length) active.add(note.midi);
+      }
+    }
+
+    for (const midi of active) {
+      if (!this.scrubActive.has(midi)) this.audio.noteOn(midi, 110);
+    }
+    for (const midi of this.scrubActive) {
+      if (!active.has(midi)) this.audio.noteOff(midi);
+    }
+
+    this.scrubActive = active;
+  }
+
+  /** 松手后让扫出来的音自然收掉。 */
+  seekEnd() {
+    if (!this.scrubActive.size) return;
+
+    const notes = [...this.scrubActive];
+    this.scrubActive = new Set();
+    clearTimeout(this.scrubTimer);
+
+    this.scrubTimer = setTimeout(() => {
+      for (const midi of notes) this.audio.noteOff(midi);
+    }, 320);
+  }
+
+  releaseScrub() {
+    clearTimeout(this.scrubTimer);
+    for (const midi of this.scrubActive) this.audio.noteOff(midi);
+    this.scrubActive = new Set();
+  }
+
+  handlePlaybackEnd() {
+    this.stopAnimation();
+    this.roll.setPlaying(false);
+    this.el.position.textContent = '1:1';
+    this.setHint('播放结束');
+  }
+
+  startAnimation() {
+    const step = () => {
+      if (!this.sequencer.isPlaying) return;
+      const beat = this.sequencer.getBeat();
+      if (beat !== null) {
+        this.roll.setPlayhead(beat);
+        this.el.position.textContent = formatPosition(beat);
+      }
+      this.animationId = requestAnimationFrame(step);
+    };
+    this.animationId = requestAnimationFrame(step);
+  }
+
+  stopAnimation() {
+    if (this.animationId) cancelAnimationFrame(this.animationId);
+    this.animationId = null;
+  }
+
+  /* ---------------- 音轨 ---------------- */
+
+  addTrack() {
+    const index = this.project.tracks.length;
+    const track = createTrack(`音轨 ${index + 1}`, index);
+    this.project.tracks.push(track);
+    this.activeTrackId = track.id;
+    this.tracks.render();
+    this.roll.render();
+    this.setHint(`已添加 ${track.name}`);
+    return track;
+  }
+
+  loadProject(project) {
+    this.releaseScrub();
+    this.project = project;
+    this.activeTrackId = project.tracks[0].id;
+    this.roll.selected = null;
+    this.roll.playhead = 0;
+    this.tracks.render();
+    this.syncControls();
+    this.roll.resetView();
+    this.roll.render();
+  }
+
+  /* ---------------- 导出 ---------------- */
+
+  handleExport() {
+    try {
+      const bytes = exportProjectToMidi(this.project);
+      const blob = new Blob([bytes], { type: 'audio/midi' });
+      const url = URL.createObjectURL(blob);
+
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = suggestFileName(this.project);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      this.setHint(`已导出 ${this.project.tracks.length} 个音轨`);
+    } catch (error) {
+      this.setHint(`导出失败：${error.message || error}`);
+    }
+  }
+
+  /* ---------------- 杂项 ---------------- */
+
+  syncControls() {
+    this.el.bpm.value = String(this.project.bpm);
+  }
+
+  setHint(text) {
+    if (this.el.hint) this.el.hint.textContent = text;
+  }
+}
+
+function formatPosition(beat) {
+  const bar = Math.floor(beat / 4) + 1;
+  const inBar = Math.floor(beat % 4) + 1;
+  return `${bar}:${inBar}`;
+}

@@ -9,8 +9,24 @@ import { MIDI_MIN, noteFreq } from './notes.js';
 
 const PARTIALS = [1, 2, 3, 4, 5, 6]; // 泛音序号
 const MAX_PARTIAL_HZ = 12000; // 超过这个频率的泛音直接丢弃，减少高频毛刺
-const BASE_GAIN = 0.4;
+const BASE_GAIN = 0.34;
 const ATTACK = 0.006;
+
+// 同时发声上限。编曲模式音符密集时，超过就掐掉最早的声音：
+// 振荡器节点太多时音频线程会掉帧，听起来正是「滋滋」的爆音。
+const MAX_VOICES = 16;
+
+// 发声越多，每个音用越少的泛音给 CPU 让路（听感差别远小于爆音）
+function partialCountFor(activeVoices) {
+  if (activeVoices < 4) return 6;
+  if (activeVoices < 8) return 4;
+  if (activeVoices < 12) return 3;
+  return 2;
+}
+
+function isLowPowerDevice() {
+  return (navigator.hardwareConcurrency || 4) <= 4;
+}
 
 function volumeToGain(volume) {
   // 人耳对响度的感知更接近幂函数，1.6 次方手感比较线性
@@ -83,7 +99,7 @@ export class AudioEngine {
 
     const limiter = ctx.createWaveShaper();
     limiter.curve = tanhCurve(512);
-    limiter.oversample = '2x';
+    limiter.oversample = isLowPowerDevice() ? 'none' : '2x';
     master.connect(limiter);
     limiter.connect(ctx.destination);
 
@@ -186,6 +202,16 @@ export class AudioEngine {
       this.#damp(previous);
     }
 
+    // 超过复音上限就掐掉最早的那个音，避免节点无限堆积
+    if (this.voices.size >= MAX_VOICES) {
+      const oldestMidi = this.voices.keys().next().value;
+      const oldest = this.voices.get(oldestMidi);
+      this.voices.delete(oldestMidi);
+      if (oldest) this.#damp(oldest);
+    }
+
+    const partials = PARTIALS.slice(0, partialCountFor(this.voices.size));
+
     const freq = noteFreq(midi);
     const vel = Math.max(1, Math.min(127, velocity));
     const velGain = Math.pow(vel / 127, 0.7);
@@ -200,7 +226,7 @@ export class AudioEngine {
     const life = Math.min(9, Math.max(1.5, 8.6 - (midi - MIDI_MIN) * 0.12));
     const oscillators = [];
 
-    PARTIALS.forEach((n, index) => {
+    partials.forEach((n, index) => {
       const partialHz = freq * n * (1 + 0.00035 * n * n); // 轻微非谐性
       if (partialHz > MAX_PARTIAL_HZ) return;
 
