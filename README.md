@@ -68,6 +68,8 @@ GitHub Pages 对任何不存在的地址都会返回根目录的 `404.html`，�
 │   ├── check-device.mjs    验证电脑端不提示横屏
 │   ├── check-prefix.mjs    验证子路径部署
 │   ├── check-404.mjs       验证 404 链接解析
+│   ├── check-saveas.mjs    验证导出确实走了另存为
+│   ├── check-picker-api.mjs 看当前环境支不支持另存为
 │   └── selftest.html       三个页面的 DOM 断言
 └── js/
     ├── shell.js            共享外壳：图标 sprite / 顶栏 / 设置面板 / 横屏提示
@@ -86,6 +88,7 @@ GitHub Pages 对任何不存在的地址都会返回根目录的 `404.html`，�
     ├── midi-import.js      MIDI → 编曲工程（保留轨道与变速）
     ├── midi-export.js      编曲工程 → 多轨 MIDI 文件
     ├── project-file.js     工程文件 .mmp 的读写
+    ├── file-save.js        保存文件：优先另存为，不支持就退回下载
     ├── render-offline.js   离线渲染成 wav
     └── editor/
         ├── editor.js       编曲控制器：工具栏、导入导出、播放
@@ -197,8 +200,16 @@ GitHub Pages 对任何不存在的地址都会返回根目录的 `404.html`，�
 
 ### 保存到哪里？
 
-点「导出工程」/「导出音频」会**直接触发浏览器下载**，文件进浏览器默认的下载目录（手机上是「下载」）。
-网页没有权限改下载路径，这是浏览器的限制。
+**能用系统的「另存为」对话框**：在 Chrome / Edge（https 或 localhost）里点导出，
+会弹出系统的另存为窗口，自己选目录、自己改文件名 —— 和桌面软件一样。
+
+浏览器里能弹这个对话框的只有 File System Access API。Firefox、Safari、iOS
+以及没走 https 的页面不支持，这时会退回老办法：文件直接进浏览器下载目录。
+不支持的浏览器里，导出按钮上会有一句提示说明这点。
+
+> 有个实现上的坑：另存为对话框只能在用户点击的那几百毫秒内弹出，
+> 中间插一个耗时操作（比如离线渲染音频）浏览器就会拒绝。所以导出音频是
+> **先问存哪、再渲染**，不是渲染完再问。
 
 ## 导出音频
 

@@ -8,6 +8,7 @@ import { parseMidiToProject } from '../midi-import.js';
 import { exportProjectToMidi, suggestFileName } from '../midi-export.js';
 import { serializeProject, parseProject, projectFileName, projectDisplayName } from '../project-file.js';
 import { renderProjectToWav } from '../render-offline.js';
+import { pickSaveTarget, deliver, describeResult, canSaveAs } from '../file-save.js';
 
 const MIN_BPM = 20;
 const MAX_BPM = 300;
@@ -107,6 +108,7 @@ export class Editor {
     this.tracks.render();
     this.syncControls();
     this.el.nameInput.value = this.projectName;
+    this.describeExportSupport();
   }
 
   /* ---------------- 显示 / 隐藏 ---------------- */
@@ -409,21 +411,56 @@ export class Editor {
 
   /* ---------------- 复制 / 粘贴 ---------------- */
 
-  /** 导出工程：名字取顶栏输入框，直接下载 .mm */
-  exportProject() {
+  /** 导出工程：名字取顶栏输入框，弹「另存为」让用户自己选位置和文件名。 */
+  async exportProject() {
     const name = (this.el.nameInput.value || this.projectName || '未命名工程').trim() || '未命名工程';
     this.projectName = name;
     this.el.nameInput.value = name;
 
-    const text = serializeProject(this.project, name);
     const fileName = projectFileName(name);
 
-    this.#saveBlob(new Blob([text], { type: 'application/json' }), fileName, '工程');
+    // 必须先挑位置再生成内容：另存为对话框只能在用户点击的手势里弹，
+    // 中间插入耗时操作会让手势过期。
+    const target = await pickSaveTarget({
+      fileName,
+      description: '网页钢琴工程',
+      accept: { 'application/json': ['.mmp'] },
+    });
+
+    if (target.kind === 'cancelled') {
+      this.setHint('已取消导出');
+      return;
+    }
+
+    const text = serializeProject(this.project, name);
+
+    try {
+      const result = await deliver(target, new Blob([text], { type: 'application/json' }), fileName);
+      this.setHint(describeResult(result, fileName));
+    } catch (error) {
+      this.setHint(`保存失败：${error.message || error}`);
+    }
   }
 
   async exportAudio() {
     if (!this.project.tracks.some((track) => track.notes.length)) {
       this.setHint('工程里还没有音符');
+      return;
+    }
+
+    const safe = (this.projectName || '钢琴').replace(/[\\/:*?"<>|]/g, '_');
+    const fileName = `${safe}.wav`;
+
+    // 顺序很重要：离线渲染可能要好几秒，而「另存为」必须在用户点击的手势里弹出。
+    // 先问存哪，再渲染；反过来渲染完手势就过期了，浏览器会拒绝弹窗。
+    const target = await pickSaveTarget({
+      fileName,
+      description: 'WAV 音频',
+      accept: { 'audio/wav': ['.wav'] },
+    });
+
+    if (target.kind === 'cancelled') {
+      this.setHint('已取消导出');
       return;
     }
 
@@ -436,8 +473,8 @@ export class Editor {
         reverb: this.audio.reverb,
       });
 
-      const safe = (this.projectName || '钢琴').replace(/[\\/:*?"<>|]/g, '_');
-      this.#saveBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`, `音频 ${seconds.toFixed(1)} 秒`);
+      const result = await deliver(target, new Blob([wav], { type: 'audio/wav' }), fileName);
+      this.setHint(`${describeResult(result, fileName)} · ${seconds.toFixed(1)} 秒`);
     } catch (error) {
       this.setHint(`导出音频失败：${error.message || error}`);
     }
@@ -585,33 +622,45 @@ export class Editor {
 
   /* ---------------- 导出 ---------------- */
 
-  handleExport() {
+  async handleExport() {
+    const fileName = suggestFileName(this.project);
+
+    const target = await pickSaveTarget({
+      fileName,
+      description: 'MIDI 文件',
+      accept: { 'audio/midi': ['.mid'] },
+    });
+
+    if (target.kind === 'cancelled') {
+      this.setHint('已取消导出');
+      return;
+    }
+
     try {
       const bytes = exportProjectToMidi(this.project);
-      const blob = new Blob([bytes], { type: 'audio/midi' });
-      const url = URL.createObjectURL(blob);
-
-      const link = document.createElement('a');
-      link.href = url;
-      link.download = suggestFileName(this.project);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      this.setHint(`已导出 ${this.project.tracks.length} 个音轨`);
+      const result = await deliver(target, new Blob([bytes], { type: 'audio/midi' }), fileName);
+      this.setHint(`${describeResult(result, fileName)} · ${this.project.tracks.length} 个音轨`);
     } catch (error) {
       this.setHint(`导出失败：${error.message || error}`);
     }
   }
 
-  /** 保存 = 直接触发浏览器下载。 */
-  #saveBlob(blob, fileName, label) {
-    downloadBlob(blob, fileName);
-    this.setHint(`已保存 ${label} ${fileName}（在浏览器下载目录）`);
-  }
-
   /* ---------------- 杂项 ---------------- */
+
+  /**
+   * 不支持「另存为」的浏览器（Firefox / Safari / 非 https）里，
+   * 把导出按钮的提示改成实话：点了会直接进下载目录。
+   */
+  describeExportSupport() {
+    if (canSaveAs()) return;
+
+    for (const id of ['edSave', 'edExport', 'edAudio']) {
+      const button = document.getElementById(id);
+      if (!button) continue;
+      const label = button.querySelector('span')?.textContent || '导出';
+      button.title = `${label}：这个浏览器不支持另存为，文件会进下载目录`;
+    }
+  }
 
   syncControls() {
     this.el.bpm.value = String(this.project.bpm);
@@ -626,15 +675,4 @@ function formatPosition(beat) {
   const bar = Math.floor(beat / 4) + 1;
   const inBar = Math.floor(beat % 4) + 1;
   return `${bar}:${inBar}`;
-}
-
-function downloadBlob(blob, fileName) {
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.href = url;
-  link.download = fileName;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
