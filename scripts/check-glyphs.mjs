@@ -31,17 +31,6 @@ function isSuspicious(ch) {
   return RANGES.some(([lo, hi]) => code >= lo && code <= hi);
 }
 
-/** 去掉注释，只留下会显示的内容，避免注释里的箭头被误报。 */
-function stripComments(text, ext) {
-  if (ext === '.html') {
-    return text.replace(/<!--[\s\S]*?-->/g, '');
-  }
-  // JS / CSS：块注释和行注释
-  return text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .replace(/(^|[^:])\/\/[^\n]*/g, '$1');
-}
-
 async function walk(dir) {
   const out = [];
   for (const entry of await readdir(dir)) {
@@ -58,29 +47,27 @@ const files = await walk(ROOT);
 let hits = 0;
 
 for (const file of files) {
-  const ext = file.slice(file.lastIndexOf('.'));
   const raw = await readFile(file, 'utf8');
-  const text = stripComments(raw, ext);
 
-  // 逐行定位，行号还是按剥注释前的原文算
+  // 重要：先在「整段文本」上剥注释，再把注释替换成等量换行，
+  // 这样行号不会错位，块注释中间那些以 * 开头的行也能被正确剥掉。
+  const stripped = raw
+    .replace(/<!--[\s\S]*?-->/g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, ' '))
+    .replace(/(^|[^:])\/\/[^\n]*/g, (m, prefix) => prefix + ' '.repeat(Math.max(0, m.length - prefix.length)));
+
   const rawLines = raw.split('\n');
-  const cookedByLine = [];
-
-  // 用剥完注释的整体文本重新对齐行号：注释整段被删会让行数错位，
-  // 所以这里退一步——按行剥注释，行号就永远不会错。
-  for (const line of rawLines) {
-    cookedByLine.push(stripComments(line, ext).replace(/\/\*[\s\S]*?\*\//g, ''));
-  }
+  const cleanLines = stripped.split('\n');
 
   const seen = new Set();
-  cookedByLine.forEach((line, index) => {
+  cleanLines.forEach((line, index) => {
     const bad = [...line].filter(isSuspicious).join('');
     if (!bad) return;
     const key = `${index}:${bad}`;
     if (seen.has(key)) return;
     seen.add(key);
     hits += 1;
-    console.log(`${relative(ROOT, file)}:${index + 1}  「${bad}」  |  ${rawLines[index].trim().slice(0, 88)}`);
+    console.log(`${relative(ROOT, file)}:${index + 1}  「${bad}」  |  ${(rawLines[index] || '').trim().slice(0, 88)}`);
   });
 }
 

@@ -35,6 +35,13 @@
           ['黑键已生成', (d) => d.querySelectorAll('.key.black').length > 5],
           ['设置按钮存在', (d) => !!d.querySelector('#settings')],
           ['路由高亮在钢琴', (d) => d.querySelector('.route-chip[aria-current]')?.dataset.route === 'piano'],
+          ['导航两个按钮都有图标', (d) => {
+            const chips = [...d.querySelectorAll('.route-chip')];
+            return chips.length === 2 && chips.every((chip) => {
+              const id = chip.querySelector('use')?.getAttribute('href')?.slice(1);
+              return id && d.getElementById(id)?.tagName.toLowerCase() === 'symbol';
+            });
+          }],
           ['顶栏文字无 emoji', (d) => !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF]/u.test(d.querySelector('#top').textContent)],
           ['电脑端隐藏横屏按钮', (d) => d.querySelector('#rotateBtn')?.hidden === true],
           ['电脑端无横屏提示', (d) => {
@@ -56,6 +63,16 @@
           ['音轨面板有 1 条', (d) => d.querySelectorAll('#trackList .track-row').length === 1],
           ['工具栏图标是 svg', (d) => d.querySelectorAll('#editorBar .chip .i').length >= 8],
           ['路由高亮在编曲', (d) => d.querySelector('.route-chip[aria-current]')?.dataset.route === 'arrange'],
+          ['导航两个按钮都有图标', (d) => {
+            // i-arrange 不存在的那个 bug 就是在这里被漏掉的：
+            // <use> 找不到 id 时不会报错，只是静默画不出东西，所以要逐个查。
+            const chips = [...d.querySelectorAll('.route-chip')];
+            return chips.length === 2 && chips.every((chip) => {
+              const use = chip.querySelector('use');
+              const id = use?.getAttribute('href')?.slice(1);
+              return id && d.getElementById(id)?.tagName.toLowerCase() === 'symbol';
+            });
+          }],
           ['位置显示 1:1', (d) => d.querySelector('#edPos')?.textContent === '1:1'],
           ['音轨行用自绘图标', (d) => {
             const buttons = d.querySelectorAll('#trackList .track-mini');

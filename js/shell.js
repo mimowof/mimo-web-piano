@@ -305,6 +305,16 @@ function mountIcons() {
   document.body.insertBefore(holder.firstElementChild, document.body.firstChild);
 }
 
+/**
+ * 路由到图标名的映射。
+ * 这里刻意写死，不让图标名跟着路由名拼：路由叫 arrange，图标叫 roll，
+ * 之前用 `i-${key}` 拼就拼出了不存在的 i-arrange，那个按钮的图标直接是空的。
+ */
+const ROUTE_ICONS = {
+  piano: 'i-piano',
+  arrange: 'i-roll',
+};
+
 function headerHTML(route) {
   const links = linksFor(route);
 
@@ -321,7 +331,7 @@ function headerHTML(route) {
   const navLink = (key, name) => `
         <a class="chip route-chip" data-route="${key}" href="${links[key]}"${
           route === key ? ' aria-current="page"' : ''
-        }>${icon(`i-${key}`)}<span>${name}</span></a>`;
+        }>${icon(ROUTE_ICONS[key])}<span>${name}</span></a>`;
 
   // 二级页面不再放 logo + 站名：导航里已经有「钢琴 / 编曲」，
   // 再来一个「钢琴」只会让人以为点错了。品牌感留给首页大标题。

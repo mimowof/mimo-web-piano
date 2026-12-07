@@ -64,6 +64,7 @@ GitHub Pages 对任何不存在的地址都会返回根目录的 `404.html`，�
 ├── scripts/                本地自检脚本（不参与部署）
 │   ├── serve.mjs           静态服务器，行为贴近 GitHub Pages
 │   ├── check-glyphs.mjs    扫残留 emoji
+│   ├── check-icons.mjs     校验图标引用与 sprite 定义对得上
 │   ├── check-device.mjs    验证电脑端不提示横屏
 │   ├── check-prefix.mjs    验证子路径部署
 │   ├── check-404.mjs       验证 404 链接解析
@@ -107,6 +108,12 @@ GitHub Pages 对任何不存在的地址都会返回根目录的 `404.html`，�
   而且 `⏹` `✕` 这类字符在部分系统上会掉字或变成豆腐块
 
 `scripts/check-glyphs.mjs` 会扫出残留的 emoji / 图形符号，`node scripts/check-glyphs.mjs` 可直接跑。
+
+图标名**不要跟着路由名拼**。路由叫 `arrange`，它的图标却叫 `i-roll` ——
+早先导航里图省事写成 `icon(\`i-${key}\`)`，结果拼出了不存在的 `i-arrange`，
+`<use>` 找不到 id 时不会报任何错，只会静默画不出东西，看起来就是「编曲的图标没了」。
+现在路由和图标走一张显式的 `ROUTE_ICONS` 映射表，`node scripts/check-icons.mjs` 会把
+所有引用和 sprite 里的定义对一遍，也会拦住这种模板拼图标名的写法。
 
 ## 编曲页怎么用
 
