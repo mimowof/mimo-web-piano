@@ -255,3 +255,28 @@
     --key-width: 44px;
   }
 }
+
+/* ---------- 工程名输入框 ---------- */
+.ed-name-input {
+  width: 130px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  padding: 0 8px;
+  outline: none;
+}
+
+.ed-name-input:focus {
+  border-color: rgba(92, 200, 255, 0.55);
+  background: rgba(92, 200, 255, 0.08);
+}
+
+@media (max-width: 420px) {
+  .ed-name-input {
+    width: 96px;
+  }
+}

@@ -6,6 +6,8 @@ import { Sequencer } from './sequencer.js';
 import { createProject, createTrack } from './project.js';
 import { parseMidiToProject } from '../midi-import.js';
 import { exportProjectToMidi, suggestFileName } from '../midi-export.js';
+import { serializeProject, parseProject, projectFileName, projectDisplayName } from '../project-file.js';
+import { renderProjectToWav } from '../render-offline.js';
 
 const MIN_BPM = 20;
 const MAX_BPM = 300;
@@ -48,6 +50,7 @@ export class Editor {
       copyBtn: document.getElementById('edCopy'),
       pasteBtn: document.getElementById('edPaste'),
       saveBtn: document.getElementById('edSave'),
+      nameInput: document.getElementById('edName'),
       audioBtn: document.getElementById('edAudio'),
     };
 
@@ -98,6 +101,7 @@ export class Editor {
 
     this.tracks.render();
     this.syncControls();
+    this.el.nameInput.value = this.projectName;
   }
 
   /* ---------------- 显示 / 隐藏 ---------------- */
@@ -178,7 +182,18 @@ export class Editor {
         : '框选已关闭');
     });
 
-    el.saveBtn.addEventListener('click', () => this.saveProject());
+    el.nameInput.addEventListener('input', () => {
+      this.projectName = el.nameInput.value.trim() || '未命名工程';
+    });
+
+    el.nameInput.addEventListener('change', () => {
+      const name = el.nameInput.value.trim() || '未命名工程';
+      this.projectName = name;
+      el.nameInput.value = name;
+      this.setHint(`工程名：${name}`);
+    });
+
+    el.saveBtn.addEventListener('click', () => this.exportProject());
     el.audioBtn.addEventListener('click', () => this.exportAudio());
 
     el.copyBtn.addEventListener('click', () => this.copyNotes());
@@ -250,6 +265,7 @@ export class Editor {
         const project = parseProject(await file.text());
         this.loadProject(project);
         this.projectName = projectDisplayName(file.name);
+        this.el.nameInput.value = this.projectName;
         this.setHint(`已打开工程「${this.projectName}」· ${project.tracks.length} 个音轨`);
         return;
       }
@@ -291,13 +307,11 @@ export class Editor {
     }
   }
 
-  saveProject() {
-    const suggested = this.projectName || '我的曲子';
-    const input = window.prompt('给这个工程起个名字（保存为 .mm）', suggested);
-    if (input === null) return;
-
-    const name = input.trim() || suggested;
+  /** 导出工程：名字取顶栏输入框，直接下载 .mm */
+  exportProject() {
+    const name = (this.el.nameInput.value || this.projectName || '未命名工程').trim() || '未命名工程';
     this.projectName = name;
+    this.el.nameInput.value = name;
 
     const text = serializeProject(this.project, name);
     const fileName = projectFileName(name);

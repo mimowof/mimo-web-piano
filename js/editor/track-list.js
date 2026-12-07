@@ -38,6 +38,13 @@ export class TrackList {
       count.className = 'track-count';
       count.textContent = String(track.notes.length);
 
+      const pencil = document.createElement('button');
+      pencil.type = 'button';
+      pencil.className = 'track-mini';
+      pencil.dataset.act = 'rename';
+      pencil.textContent = '✏️';
+      pencil.setAttribute('aria-label', '重命名音轨');
+
       const mute = document.createElement('button');
       mute.type = 'button';
       mute.className = 'track-mini';
@@ -53,7 +60,7 @@ export class TrackList {
       remove.textContent = '✕';
       remove.setAttribute('aria-label', '删除音轨');
 
-      row.append(dot, name, count, mute, remove);
+      row.append(dot, name, count, pencil, mute, remove);
       this.container.appendChild(row);
     }
   }
@@ -97,17 +104,26 @@ export class TrackList {
   }
 
   handleRename(event) {
-    const nameEl = event.target.closest?.('[data-act="rename"]');
+    const nameEl = event.target.closest?.('.track-name');
     if (!nameEl) return;
 
     const row = nameEl.closest('.track-row');
     const track = this.host.getProject().tracks.find((t) => t.id === row.dataset.track);
+    if (track) this.renameTrack(track);
+  }
+
+  /** 改名：优先用 prompt，个别环境没有就退回输入框形式。 */
+  renameTrack(track) {
     if (!track) return;
 
-    const next = window.prompt('音轨名称', track.name);
-    if (next === null) return;
+    let next = null;
+    if (typeof window.prompt === 'function') {
+      next = window.prompt('音轨名称', track.name);
+    }
 
-    const trimmed = next.trim();
+    if (next === null || next === undefined) return;
+
+    const trimmed = String(next).trim();
     if (!trimmed) return;
 
     track.name = trimmed.slice(0, 40);
