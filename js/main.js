@@ -10,6 +10,7 @@ import { Settings } from './settings.js';
 import { parseMidiFile } from './midi.js';
 import { noteName, noteFreq } from './notes.js';
 import { Editor } from './editor/editor.js';
+import { open as openContextMenu } from './context-menu.js';
 
 const ZOOM_MAX_KEYS = 18;
 const ZOOM_MIN_KEYS = 5;
@@ -362,3 +363,25 @@ window.addEventListener('orientationchange', () => {
 
 // 首屏稍等一下再问，避免和布局抖动抢戏
 setTimeout(maybeShowRotateHint, 700);
+
+/* ---------------- 右键菜单 ---------------- */
+
+document.addEventListener('contextmenu', (event) => {
+  // 输入框里保留系统菜单，方便粘贴 / 全选文字
+  const tag = event.target?.tagName;
+  if (tag === 'INPUT' || tag === 'TEXTAREA') return;
+
+  event.preventDefault();
+
+  const items = mode === 'editor'
+    ? editor.contextMenuItems(event)
+    : [
+        { label: '⚙ 设置', action: () => openSheet() },
+        { label: '⟳ 横屏显示', action: () => goLandscape() },
+        { label: '🎼 编曲模式', action: () => setMode('editor') },
+        { separator: true },
+        { label: '⟲ 回到中央 C', action: () => keybed.centerOn(60, true) },
+      ];
+
+  if (items && items.length) openContextMenu(event.clientX, event.clientY, items);
+});

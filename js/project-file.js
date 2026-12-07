@@ -3,7 +3,7 @@
 
 import { createProject, createTrack, createNote } from './editor/project.js';
 
-export const PROJECT_EXTENSION = '.mm';
+export const PROJECT_EXTENSION = '.mmp';
 export const PROJECT_FORMAT = 'mimo-web-piano';
 export const PROJECT_VERSION = 1;
 
@@ -86,5 +86,5 @@ export function parseProject(text) {
 }
 
 export function projectDisplayName(fileName) {
-  return String(fileName || '').replace(/\.mm$/i, '') || '未命名工程';
+  return String(fileName || '').replace(/\.(mmp|mm)$/i, '') || '未命名工程';
 }

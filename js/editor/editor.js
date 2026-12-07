@@ -260,8 +260,11 @@ export class Editor {
   async handleImport(file) {
     const name = file.name.toLowerCase();
 
+    // 打开文件前先把播放、拖动、选择、滚动全部停掉并回到开头
+    this.suspend();
+
     try {
-      if (name.endsWith('.mm')) {
+      if (name.endsWith('.mmp') || name.endsWith('.mm')) {
         const project = parseProject(await file.text());
         this.loadProject(project);
         this.projectName = projectDisplayName(file.name);
@@ -279,33 +282,123 @@ export class Editor {
     }
   }
 
-  /* ---------------- 保存 / 导出 ---------------- */
+  /** 挂起一切：停止播放、取消拖动 / 框选、松开扫描音，并回到最左边。 */
+  suspend() {
+    this.stop();              // 停播放 + 停止动画 + 释放扫描音
+    this.releaseScrub();
 
-  /* ---------------- 复制 / 粘贴 ---------------- */
+    if (this.roll) {
+      this.roll.drag = null;
+      this.roll.box = null;
+      this.roll.stopAutoScroll();
+      this.roll.clearSelection();
+      this.roll.goToStart();  // 音轨线归零 + 视图回到最左
+    }
+
+    if (this.el.position) this.el.position.textContent = '1:1';
+  }
+
+  /* ---------------- 右键菜单 ---------------- */
+
+  /** 根据右键位置生成菜单项；返回 null 表示这里不用菜单。 */
+  contextMenuItems(event) {
+    const roll = this.roll;
+    if (!roll) return null;
+
+    const onRoll = roll.isPointInside(event);
+    const hasClipboard = roll.hasClipboard();
+    const hasSelection = roll.hasSelection();
+
+    if (!onRoll) {
+      return [
+        { label: '⧉ 复制', hint: 'Ctrl+C', disabled: !hasSelection, action: () => this.copyNotes() },
+        { label: '📋 粘贴', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotes() },
+        { label: '删除', hint: 'Delete', disabled: !hasSelection, action: () => this.deleteSelectedNotes() },
+        { separator: true },
+        { label: '全部选中', action: () => this.selectAllNotes() },
+        { label: '导出工程', action: () => this.exportProject() },
+        { label: '播放 / 停止', hint: '空格', action: () => (this.sequencer?.isPlaying ? this.stop() : this.play()) },
+      ];
+    }
+
+    const x = roll.localX(event.clientX);
+    const rect = roll.canvas.getBoundingClientRect();
+    const y = event.clientY - rect.top;
+    const hit = roll.hitTest(x, y);
+    const beat = roll.snap(roll.beatAtX(x));
+
+    if (hit) {
+      if (!roll.selectedIds.has(hit.note.id)) {
+        roll.selectedIds = new Set([hit.note.id]);
+        roll.selected = { trackId: hit.track.id, noteId: hit.note.id };
+        roll.render();
+      }
+
+      return [
+        { label: '⧉ 复制', hint: 'Ctrl+C', action: () => this.copyNotes() },
+        { label: '删除', hint: 'Delete', action: () => this.deleteSelectedNotes() },
+        { separator: true },
+        { label: '全部选中', action: () => this.selectAllNotes() },
+        { label: '取消选择', action: () => this.clearSelection() },
+      ];
+    }
+
+    return [
+      { label: '📋 粘贴到此处', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotesAt(beat) },
+      { separator: true },
+      { label: '全部选中', action: () => this.selectAllNotes() },
+      { label: '取消选择', disabled: !hasSelection, action: () => this.clearSelection() },
+      { label: '将音轨线移到这里', action: () => this.seek(beat) },
+      { label: '从这里开始播放', action: () => { this.seek(beat); this.play(); } },
+    ];
+  }
 
   copyNotes() {
     const count = this.roll.copySelection();
     if (!count) {
-      this.setHint('先用框选或点选选中音符，再复制');
+      this.setHint('先选中音符再复制');
       return;
     }
-    this.setHint(`已复制 ${count} 个音符（Ctrl/⌘+V 粘贴到音轨线位置）`);
+    this.setHint(`已复制 ${count} 个音符`);
   }
 
   pasteNotes() {
+    this.pasteNotesAt(this.roll.playhead || 0);
+  }
+
+  pasteNotesAt(beat) {
     if (!this.roll.hasClipboard()) {
-      this.setHint('剪贴板是空的，先复制一段');
+      this.setHint('剪贴板是空的，先复制');
       return;
     }
 
-    const at = this.roll.playhead || 0;
-    const count = this.roll.pasteClipboard(this.activeTrackId, at);
-
+    const count = this.roll.pasteClipboard(this.activeTrackId, Math.max(0, beat));
     if (count) {
       const track = this.project.tracks.find((item) => item.id === this.activeTrackId);
-      this.setHint(`已粘贴 ${count} 个音符到「${track?.name || '当前音轨'}」· 第 ${formatPosition(at)} 拍`);
+      this.setHint(`已粘贴 ${count} 个音符到「${track?.name || '当前音轨'}」`);
     }
   }
+
+  deleteSelectedNotes() {
+    if (!this.roll.deleteSelected()) {
+      this.setHint('没有选中的音符');
+    }
+  }
+
+  selectAllNotes() {
+    const count = this.roll.selectAll();
+    if (count) this.roll.setSelectionMode(true);
+    this.setHint(count ? `已选中 ${count} 个音符` : '工程里还没有音符');
+  }
+
+  clearSelection() {
+    this.roll.clearSelection();
+    this.roll.render();
+  }
+
+  /* ---------------- 保存 / 导出 ---------------- */
+
+  /* ---------------- 复制 / 粘贴 ---------------- */
 
   /** 导出工程：名字取顶栏输入框，直接下载 .mm */
   exportProject() {
@@ -458,7 +551,7 @@ export class Editor {
   }
 
   loadProject(project) {
-    this.releaseScrub();
+    this.suspend();
     this.project = project;
     this.activeTrackId = project.tracks[0].id;
     this.roll.selected = null;

@@ -124,6 +124,18 @@ export class PianoRoll {
     return (NOTE_MAX - pitch) * this.rowH - this.scrollY;
   }
 
+  /** 这个事件是不是落在卷帘画布上（右键菜单判断用）。 */
+  isPointInside(event) {
+    const rect = this.canvas.getBoundingClientRect();
+    return event.clientX >= rect.left && event.clientX <= rect.right
+      && event.clientY >= rect.top && event.clientY <= rect.bottom;
+  }
+
+  /** 屏幕横坐标 → 画布内横坐标。 */
+  localX(clientX) {
+    return clientX - this.canvas.getBoundingClientRect().left;
+  }
+
   snap(beat) {
     const step = this.gridStep;
     return Math.max(0, Math.round(beat / step) * step);
