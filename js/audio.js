@@ -8,34 +8,22 @@
 
 import { MIDI_MIN, noteFreq } from './notes.js';
 
-const PARTIALS = [1, 2, 3, 4, 5, 6];
-const MAX_PARTIAL_HZ = 12000;
-const BASE_GAIN = 0.34;
+// 只留 4 个低次泛音：高次泛音在手机小喇叭上最容易变成「刺啦」的杂音
+const PARTIALS = [1, 2, 3, 4];
+const MAX_PARTIAL_HZ = 8000;
+const BASE_GAIN = 0.11;   // 单音峰值 ≈ 0.17，叠 4~5 个音也不会顶到 1.0 削顶
 const ATTACK = 0.006;
-const MAX_VOICES = 16;
+const MAX_VOICES = 12;
 
 function partialCountFor(activeVoices) {
-  if (activeVoices < 4) return 6;
-  if (activeVoices < 8) return 4;
-  if (activeVoices < 12) return 3;
+  if (activeVoices < 5) return 4;
+  if (activeVoices < 9) return 3;
   return 2;
 }
 
-function isLowPowerDevice() {
-  return (navigator.hardwareConcurrency || 4) <= 4;
-}
-
 function volumeToGain(volume) {
-  return Math.pow(volume / 100, 1.6) * 1.15;
-}
-
-function tanhCurve(size) {
-  const curve = new Float32Array(size);
-  for (let i = 0; i < size; i += 1) {
-    const x = (i / (size - 1)) * 2 - 1;
-    curve[i] = Math.tanh(x * 1.5);
-  }
-  return curve;
+  // 留足余量：手机音量拉满也不容易在输出端削顶
+  return Math.pow(volume / 100, 1.8) * 0.9;
 }
 
 function makeAllpass(ctx, delayTime, gain) {
@@ -66,38 +54,34 @@ export function buildOutputChain(ctx, { volume = 80, reverb = true } = {}) {
   const master = ctx.createGain();
   master.gain.value = volumeToGain(volume);
 
-  const limiter = ctx.createWaveShaper();
-  limiter.curve = tanhCurve(512);
-  limiter.oversample = isLowPowerDevice() ? 'none' : '2x';
-  master.connect(limiter);
-  limiter.connect(ctx.destination);
-
+  // 只用压缩器兜底，不再用 WaveShaper：
+  // 软削波是「一直」在失真（tanh 处处非线性），叠几个音就变成持续的滋滋声。
   const compressor = ctx.createDynamicsCompressor();
-  compressor.threshold.value = -18;
-  compressor.knee.value = 16;
-  compressor.ratio.value = 3.5;
-  compressor.attack.value = 0.005;
+  compressor.threshold.value = -14;
+  compressor.knee.value = 8;
+  compressor.ratio.value = 8;
+  compressor.attack.value = 0.003;
   compressor.release.value = 0.25;
   compressor.connect(master);
+  master.connect(ctx.destination);
 
   const dry = ctx.createGain();
   dry.gain.value = 1;
   dry.connect(compressor);
 
   const reverbGain = ctx.createGain();
-  reverbGain.gain.value = reverb ? 0.25 : 0;
+  reverbGain.gain.value = reverb ? 0.18 : 0;
   reverbGain.connect(master);
 
   const send = ctx.createGain();
-  send.gain.value = 0.5;
+  send.gain.value = 0.3;
 
   const input = ctx.createGain();
   const mix = ctx.createGain();
   const combs = [
-    [0.031, 0.84],
-    [0.0371, 0.84],
-    [0.0409, 0.83],
-    [0.0443, 0.83],
+    [0.031, 0.72],
+    [0.0371, 0.72],
+    [0.0411, 0.71],
   ];
 
   for (const [time, feedbackAmount] of combs) {
@@ -106,7 +90,7 @@ export function buildOutputChain(ctx, { volume = 80, reverb = true } = {}) {
 
     const damp = ctx.createBiquadFilter();
     damp.type = 'lowpass';
-    damp.frequency.value = 3000;
+    damp.frequency.value = 2400;
 
     const feedback = ctx.createGain();
     feedback.gain.value = feedbackAmount;
@@ -126,7 +110,7 @@ export function buildOutputChain(ctx, { volume = 80, reverb = true } = {}) {
   send.connect(input);
   allpassB.output.connect(reverbGain);
 
-  return { master, limiter, compressor, dry, send, reverbGain };
+  return { master, compressor, dry, send, reverbGain };
 }
 
 export class AudioEngine {
@@ -167,7 +151,7 @@ export class AudioEngine {
   setReverb(on) {
     this.reverb = on;
     if (!this.nodes || !this.ctx) return;
-    this.nodes.reverbGain.gain.setTargetAtTime(on ? 0.25 : 0, this.ctx.currentTime, 0.05);
+    this.nodes.reverbGain.gain.setTargetAtTime(on ? 0.18 : 0, this.ctx.currentTime, 0.05);
   }
 
   setSustain(on) {

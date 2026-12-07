@@ -4,7 +4,7 @@
 import { buildOutputChain } from './audio.js';
 import { beatToSeconds, songEndBeat } from './editor/project.js';
 
-const SYNTH_GAIN = 0.34;
+const SYNTH_GAIN = 0.11;
 
 function scheduleNote(ctx, nodes, note, project) {
   const start = Math.max(0, beatToSeconds(note.start, project));
@@ -27,7 +27,7 @@ function scheduleNote(ctx, nodes, note, project) {
 
   for (let n = 1; n <= 4; n += 1) {
     const hz = freq * n;
-    if (hz > 12000) break;
+    if (hz > 8000) break;
 
     const osc = ctx.createOscillator();
     osc.type = 'sine';
