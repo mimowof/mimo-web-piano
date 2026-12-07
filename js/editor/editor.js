@@ -12,9 +12,8 @@ const MAX_BPM = 300;
 const DOUBLE_CLICK_MS = 350;
 
 export class Editor {
-  constructor({ audio, saver }) {
+  constructor({ audio }) {
     this.audio = audio;
-    this.saver = saver || null;
     this.project = createProject();
     this.activeTrackId = this.project.tracks[0].id;
     this.animationId = null;
@@ -322,7 +321,7 @@ export class Editor {
       });
 
       const safe = (this.projectName || '钢琴').replace(/[\\/:*?"<>|]/g, '_');
-      this.#saveBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`, `音频（${seconds.toFixed(1)} 秒）`);
+      this.#saveBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`, `音频 ${seconds.toFixed(1)} 秒`);
     } catch (error) {
       this.setHint(`导出音频失败：${error.message || error}`);
     }
@@ -478,20 +477,10 @@ export class Editor {
     }
   }
 
-  /** 统一走 FileSaver：文件夹 / 系统分享 / 下载，按设置自动选。 */
-  async #saveBlob(blob, fileName, label) {
-    if (!this.saver) {
-      downloadBlob(blob, fileName);
-      this.setHint(`已保存 ${fileName}`);
-      return;
-    }
-
-    const result = await this.saver.save(blob, fileName);
-    const where = result.where === 'folder' ? (result.note || '指定文件夹')
-      : result.where === 'share' ? '系统分享'
-      : '下载目录';
-
-    this.setHint(`已保存 ${label} ${fileName} → ${where}${result.where === 'share' ? '' : ''}`);
+  /** 保存 = 直接触发浏览器下载。 */
+  #saveBlob(blob, fileName, label) {
+    downloadBlob(blob, fileName);
+    this.setHint(`已保存 ${label} ${fileName}（在浏览器下载目录）`);
   }
 
   /* ---------------- 杂项 ---------------- */

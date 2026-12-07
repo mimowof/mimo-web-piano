@@ -674,29 +674,3 @@ body {
     display: none;
   }
 }
-
-/* ---------- 下拉框（设置里的保存位置） ---------- */
-.select-input {
-  flex: 1;
-  min-width: 0;
-  max-width: 200px;
-  height: 30px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: rgba(255, 255, 255, 0.06);
-  color: var(--ink);
-  font: inherit;
-  font-size: 12.5px;
-  padding: 0 8px;
-}
-
-.select-input:focus {
-  outline: none;
-  border-color: rgba(92, 200, 255, 0.5);
-}
-
-@media (max-width: 420px) {
-  .select-input {
-    max-width: 150px;
-  }
-}

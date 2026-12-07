@@ -1,20 +1,18 @@
-// 声音引擎：优先播放真实钢琴采样（Salamander Grand Piano），
-// 采样还没加载好时回落到正弦波合成，保证「点了就有声」。
-//
-// 输出链：各音 → dry → 压缩 → master → 软削波 → 扬声器
-//                  ↘ send → 算法混响 → 混响增益 ↗
-// 复音上限 + 自适应泛音（仅合成音）用来避免手机上的爆音。
+// 声音引擎：正弦波泛音合成的钢琴音色 + 算法混响 + 软削波限幅。
+// 设计要点（都是为了避免电流声 / 爆音）：
+//   1. 不用采样和白噪声，泛音全部由正弦振荡器叠加；
+//   2. 起音用线性淡入，避免波形硬切产生咔哒声；
+//   3. 输出经过 tanh 软削波，密集和弦不会数字削顶；
+//   4. 混响是 Schroeder 结构（梳状延迟 + 全通），本身不含噪声；
+//   5. 复音上限 + 自适应泛音，手机上也扛得住。
 
 import { MIDI_MIN, noteFreq } from './notes.js';
-import { nearestRoot } from './samples.js';
 
 const PARTIALS = [1, 2, 3, 4, 5, 6];
 const MAX_PARTIAL_HZ = 12000;
-const SYNTH_GAIN = 0.34;
-const SAMPLE_GAIN = 0.85;
+const BASE_GAIN = 0.34;
 const ATTACK = 0.006;
 const MAX_VOICES = 16;
-const MAX_SAMPLE_SECONDS = 12;
 
 function partialCountFor(activeVoices) {
   if (activeVoices < 4) return 6;
@@ -139,26 +137,10 @@ export class AudioEngine {
     this.sustain = false;
     this.volume = volume;
     this.reverb = reverb;
-    this.bank = null;
-    this.sampleProgress = null;
-    this.samplesLoading = false;
   }
 
   get ready() {
     return this.ctx !== null;
-  }
-
-  get samplesReady() {
-    return Boolean(this.bank && this.bank.ready);
-  }
-
-  attachBank(bank) {
-    this.bank = bank;
-  }
-
-  /** 采样下载进度回调：(已下载, 总数)。 */
-  onSampleProgress(fn) {
-    this.sampleProgress = fn;
   }
 
   ensure() {
@@ -173,14 +155,6 @@ export class AudioEngine {
     const ctx = new AudioCtor();
     this.ctx = ctx;
     this.nodes = buildOutputChain(ctx, { volume: this.volume, reverb: this.reverb });
-
-    // 首次出声时才开始下载采样，不拖慢首屏
-    if (this.bank && !this.samplesLoading) {
-      this.samplesLoading = true;
-      this.bank.load(ctx, (done, total) => this.sampleProgress?.(done, total))
-        .catch(() => { /* 采样挂了就用合成音 */ });
-    }
-
     return ctx;
   }
 
@@ -216,6 +190,7 @@ export class AudioEngine {
       this.#damp(previous);
     }
 
+    // 超过复音上限就掐掉最早的声音，避免节点堆积
     if (this.voices.size >= MAX_VOICES) {
       const oldestMidi = this.voices.keys().next().value;
       const oldest = this.voices.get(oldestMidi);
@@ -227,52 +202,18 @@ export class AudioEngine {
     const velGain = Math.pow(vel / 127, 0.7);
 
     const out = ctx.createGain();
+    out.gain.setValueAtTime(0.0001, t);
+    out.gain.linearRampToValueAtTime(BASE_GAIN * velGain, t + ATTACK);
     out.connect(this.nodes.dry);
     out.connect(this.nodes.send);
 
-    const sample = this.bank ? this.bank.get(nearestRoot(midi)) : null;
-
-    const voice = sample
-      ? this.#startSample(ctx, sample, midi, velGain, out, t)
-      : this.#startSynth(ctx, midi, velGain, out, t);
-
-    voice.out = out;
-    voice.released = false;
-    voice.dead = false;
-    this.voices.set(midi, voice);
-
-    return voice;
-  }
-
-  #startSample(ctx, sample, midi, velGain, out, t) {
-    const source = ctx.createBufferSource();
-    source.buffer = sample.buffer;
-    source.playbackRate.value = Math.pow(2, (midi - sample.root) / 12);
-
-    const seconds = Math.min(MAX_SAMPLE_SECONDS, sample.buffer.duration / source.playbackRate.value);
-
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.linearRampToValueAtTime(SAMPLE_GAIN * velGain, t + 0.004);
-
-    source.connect(out);
-    source.start(t);
-    source.stop(t + seconds);
-
-    return { midi, sources: [source], kind: 'sample' };
-  }
-
-  #startSynth(ctx, midi, velGain, out, t) {
     const freq = noteFreq(midi);
     const life = Math.min(9, Math.max(1.5, 8.6 - (midi - MIDI_MIN) * 0.12));
     const partials = PARTIALS.slice(0, partialCountFor(this.voices.size));
-
-    out.gain.setValueAtTime(0.0001, t);
-    out.gain.linearRampToValueAtTime(SYNTH_GAIN * velGain, t + ATTACK);
-
     const sources = [];
 
     partials.forEach((n, index) => {
-      const partialHz = freq * n * (1 + 0.00035 * n * n);
+      const partialHz = freq * n * (1 + 0.00035 * n * n); // 轻微非谐性
       if (partialHz > MAX_PARTIAL_HZ) return;
 
       const osc = ctx.createOscillator();
@@ -295,7 +236,19 @@ export class AudioEngine {
       sources.push(osc);
     });
 
-    return { midi, sources, kind: 'synth' };
+    const voice = { midi, out, sources, released: false, dead: false };
+    this.voices.set(midi, voice);
+
+    const last = sources[sources.length - 1];
+    if (last) {
+      last.onended = () => {
+        if (this.voices.get(midi) === voice) this.voices.delete(midi);
+        voice.dead = true;
+        try { voice.out.disconnect(); } catch { /* 已断开 */ }
+      };
+    }
+
+    return voice;
   }
 
   noteOff(midi) {
@@ -327,16 +280,16 @@ export class AudioEngine {
       gain.setValueAtTime(current, now);
     }
 
-    gain.exponentialRampToValueAtTime(0.0001, now + 0.18);
+    gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
 
     for (const source of voice.sources) {
-      try { source.stop(now + 0.2); } catch { /* 已经停了 */ }
+      try { source.stop(now + 0.18); } catch { /* 已经停了 */ }
     }
 
     if (this.voices.get(voice.midi) === voice) this.voices.delete(voice.midi);
 
     setTimeout(() => {
       try { voice.out.disconnect(); } catch { /* 已断开 */ }
-    }, 320);
+    }, 300);
   }
 }

@@ -3,12 +3,10 @@
 
 import { buildOutputChain } from './audio.js';
 import { beatToSeconds, songEndBeat } from './editor/project.js';
-import { nearestRoot } from './samples.js';
 
-const SAMPLE_GAIN = 0.85;
 const SYNTH_GAIN = 0.34;
 
-function scheduleNote(ctx, nodes, buffers, note, project) {
+function scheduleNote(ctx, nodes, note, project) {
   const start = Math.max(0, beatToSeconds(note.start, project));
   const stop = Math.max(start + 0.02, beatToSeconds(note.start + note.length, project));
   const vel = Math.max(1, Math.min(127, note.velocity));
@@ -18,29 +16,6 @@ function scheduleNote(ctx, nodes, buffers, note, project) {
   out.connect(nodes.dry);
   out.connect(nodes.send);
 
-  const root = nearestRoot(note.midi);
-  const buffer = buffers.get(root);
-
-  if (buffer) {
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.playbackRate.value = Math.pow(2, (note.midi - root) / 12);
-
-    const level = SAMPLE_GAIN * velGain;
-    out.gain.setValueAtTime(0.0001, start);
-    out.gain.linearRampToValueAtTime(level, start + 0.004);
-    out.gain.setValueAtTime(level, stop);
-    out.gain.exponentialRampToValueAtTime(0.0001, stop + 0.18);
-
-    source.connect(out);
-    source.start(start);
-
-    const natural = start + buffer.duration / source.playbackRate.value;
-    source.stop(Math.min(natural, stop + 0.25));
-    return;
-  }
-
-  // 没有采样时的合成回落
   const freq = 440 * Math.pow(2, (note.midi - 69) / 12);
   const life = Math.min(9, Math.max(1.5, 8.6 - (note.midi - 36) * 0.12));
   const level = SYNTH_GAIN * velGain;
@@ -114,7 +89,6 @@ export function encodeWav(audioBuffer) {
 
 export async function renderProjectToWav(project, options = {}) {
   const {
-    bank = null,
     volume = 80,
     reverb = true,
     sampleRate = 44100,
@@ -129,22 +103,9 @@ export async function renderProjectToWav(project, options = {}) {
   const nodes = buildOutputChain(ctx, { volume, reverb });
 
   // 离线上下文里的采样是另一套 AudioBuffer，先按需解码
-  const buffers = new Map();
-  if (bank) {
-    const roots = new Set();
-    for (const track of project.tracks) {
-      if (track.muted) continue;
-      for (const note of track.notes) roots.add(nearestRoot(note.midi));
-    }
-    const decoded = await Promise.all([...roots].map(async (root) => [root, await bank.decodeInto(ctx, root)]));
-    for (const [root, buffer] of decoded) {
-      if (buffer) buffers.set(root, buffer);
-    }
-  }
-
   for (const track of project.tracks) {
     if (track.muted) continue;
-    for (const note of track.notes) scheduleNote(ctx, nodes, buffers, note, project);
+    for (const note of track.notes) scheduleNote(ctx, nodes, note, project);
   }
 
   const rendered = await ctx.startRendering();

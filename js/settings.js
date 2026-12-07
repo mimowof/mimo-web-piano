@@ -10,7 +10,6 @@ export const DEFAULTS = {
   zoom: 0,
   follow: false,
   glide: true,
-  saveMode: 'download',
 };
 
 export class Settings {
