@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#080a0f" />
+  <meta name="robots" content="noindex" />
+  <title>找不到这个页面 · 网页钢琴</title>
+
+  <!--
+    404 回退页。
+    GitHub Pages 会把 404.html 的内容直接返回给任何找不到的地址，而浏览器地址栏
+    仍然停在那条错误路径上。也就是说这个页面可能出现在 /仓库名/a/b/c 这种深度下，
+    所以：
+      1. 样式和图标全部内联，不引用任何外部文件（否则相对路径全都会算错）；
+      2. 三个跳转链接的根路径由下面那段脚本探测出来，项目站 / 用户站都能用。
+  -->
+
+  <style>
+    :root {
+      --ink: #e8edf5;
+      --dim: #8fa0b8;
+      --line: rgba(255, 255, 255, 0.08);
+      --accent: #5cc8ff;
+      --accent-2: #8b7bff;
+      --panel: #141a24;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body { height: 100%; }
+
+    body {
+      margin: 0;
+      color: var(--ink);
+      font-family: system-ui, -apple-system, "PingFang SC", "Noto Sans SC", "Segoe UI", sans-serif;
+      background: #05070b;
+      -webkit-tap-highlight-color: transparent;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+
+    #app {
+      min-height: 100vh;
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      background: radial-gradient(120% 70% at 50% -10%, #1d2b46 0%, #0d1320 48%, #05070b 100%);
+    }
+
+    #notFound {
+      flex: 1 1 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 28px 20px calc(28px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+    }
+
+    #nfInner {
+      width: 100%;
+      max-width: 420px;
+      text-align: center;
+    }
+
+    /* ---------- 图标 ---------- */
+    .i {
+      width: 16px;
+      height: 16px;
+      flex: 0 0 auto;
+      display: block;
+      fill: none;
+      stroke: none;
+      pointer-events: none;
+    }
+
+    #nfSprite {
+      position: absolute;
+      width: 0;
+      height: 0;
+      overflow: hidden;
+    }
+
+    /* ---------- 插画 ---------- */
+    .nf-art {
+      position: relative;
+      margin: 0 auto 22px;
+      width: 172px;
+      height: 116px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .nf-key {
+      width: 172px;
+      height: auto;
+      filter: drop-shadow(0 14px 30px rgba(0, 0, 0, 0.55));
+    }
+
+    .nf-code {
+      margin: 0 0 6px;
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.42em;
+      color: var(--accent);
+      text-indent: 0.42em;
+    }
+
+    .nf-title {
+      margin: 0 0 12px;
+      font-size: 25px;
+      font-weight: 650;
+      letter-spacing: 0.04em;
+      background: linear-gradient(100deg, #eaf6ff, #9fd0ff 58%, #b3a6ff);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+
+    .nf-desc {
+      margin: 0 0 26px;
+      font-size: 13px;
+      line-height: 1.8;
+      color: var(--dim);
+    }
+
+    /* ---------- 按钮 ---------- */
+    .chip {
+      -webkit-appearance: none;
+      appearance: none;
+      border: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.06);
+      color: #cfd9e6;
+      font: inherit;
+      font-size: 13px;
+      height: 40px;
+      padding: 0 14px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      white-space: nowrap;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background 0.15s, border-color 0.15s, color 0.15s;
+    }
+
+    .chip:hover {
+      background: rgba(255, 255, 255, 0.1);
+      border-color: rgba(92, 200, 255, 0.4);
+      color: #eaf6ff;
+    }
+
+    .chip:active { transform: translateY(1px); }
+
+    .chip.primary {
+      background: rgba(92, 200, 255, 0.16);
+      border-color: rgba(92, 200, 255, 0.45);
+      color: #d3efff;
+      font-size: 14px;
+      height: 44px;
+    }
+
+    .chip.primary:hover {
+      background: rgba(92, 200, 255, 0.24);
+    }
+
+    .nf-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .nf-actions .block { width: 100%; }
+
+    .nf-links {
+      display: flex;
+      gap: 10px;
+    }
+
+    .nf-links .chip {
+      flex: 1 1 0;
+      height: 40px;
+    }
+
+    .nf-foot {
+      margin: 26px 0 0;
+      font-size: 11px;
+      line-height: 1.6;
+      color: #56637a;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    @media (max-width: 360px) {
+      .nf-title { font-size: 22px; }
+      .nf-art { width: 148px; height: 100px; }
+      .nf-key { width: 148px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <main id="notFound">
+      <div id="nfInner">
+        <div class="nf-art" aria-hidden="true">
+          <svg id="nfSprite" xmlns="http://www.w3.org/2000/svg">
+            <symbol id="i-home" viewBox="0 0 24 24">
+              <g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3.6 10.6 12 3.9l8.4 6.7" />
+                <path d="M5.7 9.4v9.4a1.4 1.4 0 0 0 1.4 1.4h9.8a1.4 1.4 0 0 0 1.4-1.4V9.4" />
+                <path d="M9.6 20.2v-5.4h4.8v5.4" />
+              </g>
+            </symbol>
+            <symbol id="i-piano" viewBox="0 0 24 24">
+              <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="2.6" y="6.4" width="18.8" height="11.2" rx="2.2" />
+                <path d="M6.35 6.4v11.2M10.1 6.4v11.2M13.85 6.4v11.2M17.6 6.4v11.2" />
+              </g>
+              <g fill="currentColor">
+                <rect x="5.35" y="6.4" width="2" height="6.6" rx="1" />
+                <rect x="9.1" y="6.4" width="2" height="6.6" rx="1" />
+                <rect x="16.6" y="6.4" width="2" height="6.6" rx="1" />
+              </g>
+            </symbol>
+            <symbol id="i-roll" viewBox="0 0 24 24">
+              <g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3.2" y="4.6" width="17.6" height="14.8" rx="2.2" />
+                <path d="M3.2 9.2h17.6M9.3 4.6v4.6" />
+              </g>
+              <g fill="currentColor">
+                <rect x="5.6" y="11.6" width="4.6" height="2.9" rx="1.2" />
+                <rect x="13.2" y="15.9" width="4.6" height="2.9" rx="1.2" opacity=".55" />
+              </g>
+            </symbol>
+          </svg>
+
+          <!-- 自绘「断掉的琴键」：路径全部手写，不用 emoji -->
+          <svg class="nf-key" viewBox="0 0 172 116">
+            <g fill="#f2efe7">
+              <rect x="6" y="14" width="24" height="88" rx="6" />
+              <rect x="34" y="14" width="24" height="88" rx="6" />
+              <rect x="62" y="14" width="24" height="88" rx="6" />
+            </g>
+            <g fill="#1a2029">
+              <rect x="23" y="14" width="16" height="55" rx="4" />
+              <rect x="51" y="14" width="16" height="55" rx="4" />
+            </g>
+
+            <g fill="#f2efe7" opacity=".26">
+              <rect x="103" y="24" width="24" height="70" rx="6" transform="rotate(10 115 59)" />
+              <rect x="135" y="34" width="24" height="52" rx="6" transform="rotate(19 147 60)" />
+            </g>
+            <g fill="#1a2029" opacity=".26">
+              <rect x="120" y="24" width="16" height="40" rx="4" transform="rotate(10 128 44)" />
+            </g>
+
+            <path d="M96 14 89 42l10 15-8 17 5 28" fill="none" stroke="#5cc8ff" stroke-width="2.2"
+                  stroke-linecap="round" opacity=".65" />
+          </svg>
+        </div>
+
+        <p class="nf-code">404</p>
+        <h1 class="nf-title">这个页面不存在</h1>
+        <p class="nf-desc">
+          链接可能打错了，或者这个地址本来就没有东西。<br />
+          回首页重新选一个吧。
+        </p>
+
+        <div class="nf-actions">
+          <a class="chip block primary" data-root-link href="./">
+            <svg class="i" aria-hidden="true"><use href="#i-home"></use></svg><span>回到首页</span>
+          </a>
+          <div class="nf-links">
+            <a class="chip" data-root-link data-page="piano/" href="piano/">
+              <svg class="i" aria-hidden="true"><use href="#i-piano"></use></svg><span>钢琴</span>
+            </a>
+            <a class="chip" data-root-link data-page="arrange/" href="arrange/">
+              <svg class="i" aria-hidden="true"><use href="#i-roll"></use></svg><span>编曲</span>
+            </a>
+          </div>
+        </div>
+
+        <p class="nf-foot" id="nfPath"></p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      // 把找错的地址显示出来，方便核对是不是打错了
+      var pathEl = document.getElementById('nfPath');
+      if (pathEl) pathEl.textContent = decodeURI(location.pathname + location.search);
+
+      /**
+       * 猜站点根目录。
+       * GitHub Pages 上这个页面可能挂在两种位置：
+       *   项目站  https://user.github.io/repo/...
+       *   用户站  https://user.github.io/...
+       * 先按「第一段是仓库名」猜，再用一次 HEAD 请求验证，
+       * 猜错了就退回站点根。-- 猜错最多也只是链接多一跳，不会白屏。
+       */
+      function guessRoot() {
+        var segments = location.pathname.split('/').filter(Boolean);
+        if (!segments.length) return '/';
+
+        var known = ['piano', 'arrange', 'index.html', '404.html', 'css', 'js'];
+        if (known.indexOf(segments[0]) !== -1) return '/';
+
+        return '/' + segments[0] + '/';
+      }
+
+      function pointLinks(root) {
+        var links = document.querySelectorAll('[data-root-link]');
+        for (var i = 0; i < links.length; i += 1) {
+          var link = links[i];
+          link.href = root + (link.dataset.page || '');
+        }
+
+        var icon = document.querySelector('link[rel="icon"]');
+        if (icon) icon.href = root + 'favicon.svg';
+      }
+
+      var root = guessRoot();
+      pointLinks(root);
+
+      // 验证一次：能拿到 favicon 说明根目录猜对了
+      if (location.protocol === 'http:' || location.protocol === 'https:') {
+        fetch(root + 'favicon.svg', { method: 'HEAD' })
+          .then(function (response) {
+            if (!response.ok && root !== '/') pointLinks('/');
+          })
+          .catch(function () {
+            // 网络不通就保持当前猜测
+          });
+      }
+    })();
+  </script>
+</body>
+</html>

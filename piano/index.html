@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <meta name="theme-color" content="#080a0f" />
+  <title>网页钢琴 · Piano</title>
+  <meta name="description" content="纯前端网页钢琴：触摸或电脑键盘弹奏，也能进编曲页用钢琴卷帘写多轨、导出 MIDI。" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../css/style.css" />
+</head>
+<body data-route="piano">
+  <div id="app">
+    <main id="stage" aria-label="钢琴键盘">
+      <div id="keys">
+        <div class="whites"></div>
+        <div class="blacks"></div>
+      </div>
+    </main>
+
+    <footer id="dock">
+      <button class="icon" id="scrollL" type="button" aria-label="向左一个八度">
+        <svg class="i" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+      </button>
+      <button class="icon" id="scrollR" type="button" aria-label="向右一个八度">
+        <svg class="i" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+      </button>
+      <button class="chip" id="glideLock" type="button" aria-pressed="true" aria-label="锁定滑奏">
+        <svg class="i" aria-hidden="true"><use href="#i-lock"></use></svg><span>滑奏</span>
+      </button>
+
+      <div id="transport" class="transport" hidden>
+        <button class="icon" id="midiPlay" type="button" aria-label="播放">
+          <svg class="i" aria-hidden="true"><use href="#i-play"></use></svg>
+        </button>
+        <button class="icon" id="midiStop" type="button" aria-label="停止">
+          <svg class="i" aria-hidden="true"><use href="#i-stop"></use></svg>
+        </button>
+        <div class="t-info">
+          <div id="midiName" class="t-name">—</div>
+          <div class="t-bar"><i id="midiProgress"></i></div>
+        </div>
+        <span id="midiTime" class="t-time">0:00</span>
+      </div>
+
+      <span class="dock-hint">左右滑动键盘换八度</span>
+    </footer>
+  </div>
+
+  <noscript>这个页面需要启用 JavaScript 才能弹奏。</noscript>
+  <script type="module" src="../js/piano.js"></script>
+</body>
+</html>

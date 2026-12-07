@@ -1,4 +1,7 @@
 // 音轨列表：选中、静音、重命名、删除。
+// 图标一律用 shell.js 里的自绘 SVG，不用 emoji。
+
+import { icon } from '../shell.js';
 
 export class TrackList {
   constructor({ container, host }) {
@@ -42,22 +45,23 @@ export class TrackList {
       pencil.type = 'button';
       pencil.className = 'track-mini';
       pencil.dataset.act = 'rename';
-      pencil.textContent = '✏️';
+      pencil.innerHTML = icon('i-pencil');
       pencil.setAttribute('aria-label', '重命名音轨');
 
       const mute = document.createElement('button');
       mute.type = 'button';
       mute.className = 'track-mini';
       mute.dataset.act = 'mute';
-      mute.textContent = 'M';
+      mute.innerHTML = icon('i-mute');
       mute.setAttribute('aria-pressed', String(track.muted));
-      mute.setAttribute('aria-label', '静音');
+      mute.setAttribute('aria-label', track.muted ? '取消静音' : '静音');
+      mute.title = track.muted ? '取消静音' : '静音';
 
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'track-mini danger';
       remove.dataset.act = 'delete';
-      remove.textContent = '✕';
+      remove.innerHTML = icon('i-close');
       remove.setAttribute('aria-label', '删除音轨');
 
       row.append(dot, name, count, pencil, mute, remove);

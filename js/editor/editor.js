@@ -57,9 +57,14 @@ export class Editor {
     this.roll = null;
     this.tracks = null;
     this.sequencer = null;
+    this.initialized = false;
   }
 
+  /** 初始化。重复调用是安全的：已经建过就直接返回。 */
   init() {
+    if (this.initialized) return;
+    this.initialized = true;
+
     const host = {
       getProject: () => this.project,
       getActiveTrackId: () => this.activeTrackId,
@@ -248,7 +253,11 @@ export class Editor {
   bindImport() {
     const { el } = this;
 
-    el.importBtn.addEventListener('click', () => el.importFile.click());
+    // 点「打开」的瞬间就挂起：选文件的这段空档里不该还在放、还在扫。
+    el.importBtn.addEventListener('click', () => {
+      this.suspend();
+      el.importFile.click();
+    });
 
     el.importFile.addEventListener('change', () => {
       const file = el.importFile.files?.[0];
@@ -311,8 +320,8 @@ export class Editor {
 
     if (!onRoll) {
       return [
-        { label: '⧉ 复制', hint: 'Ctrl+C', disabled: !hasSelection, action: () => this.copyNotes() },
-        { label: '📋 粘贴', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotes() },
+        { label: '复制', hint: 'Ctrl+C', disabled: !hasSelection, action: () => this.copyNotes() },
+        { label: '粘贴', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotes() },
         { label: '删除', hint: 'Delete', disabled: !hasSelection, action: () => this.deleteSelectedNotes() },
         { separator: true },
         { label: '全部选中', action: () => this.selectAllNotes() },
@@ -335,7 +344,7 @@ export class Editor {
       }
 
       return [
-        { label: '⧉ 复制', hint: 'Ctrl+C', action: () => this.copyNotes() },
+        { label: '复制', hint: 'Ctrl+C', action: () => this.copyNotes() },
         { label: '删除', hint: 'Delete', action: () => this.deleteSelectedNotes() },
         { separator: true },
         { label: '全部选中', action: () => this.selectAllNotes() },
@@ -344,7 +353,7 @@ export class Editor {
     }
 
     return [
-      { label: '📋 粘贴到此处', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotesAt(beat) },
+      { label: '粘贴到此处', hint: 'Ctrl+V', disabled: !hasClipboard, action: () => this.pasteNotesAt(beat) },
       { separator: true },
       { label: '全部选中', action: () => this.selectAllNotes() },
       { label: '取消选择', disabled: !hasSelection, action: () => this.clearSelection() },
@@ -444,7 +453,7 @@ export class Editor {
     this.sequencer.play(from);
     this.roll.setPlaying(true);
     this.startAnimation();
-    this.setHint(from > 0 ? `▶ 从 ${formatPosition(from)} 开始播放` : '▶ 播放中');
+    this.setHint(from > 0 ? `从 ${formatPosition(from)} 开始播放` : '播放中');
   }
 
   stop() {
@@ -550,16 +559,28 @@ export class Editor {
     return track;
   }
 
+  /**
+   * 换上一份新工程（打开 .mmp / 导入 MIDI 都走这里）。
+   * 顺序很关键：先挂起旧的（停播放、松扫描音、取消拖动），再换数据，
+   * 最后把音轨线和视图都压回最左边 —— 打开新文件就该从头开始看。
+   */
   loadProject(project) {
     this.suspend();
+
     this.project = project;
     this.activeTrackId = project.tracks[0].id;
+
     this.roll.selected = null;
+    this.roll.selectedIds.clear();
+    this.roll.box = null;
+    this.roll.clipboard = [];
     this.roll.playhead = 0;
+
     this.tracks.render();
     this.syncControls();
     this.roll.resetView();
-    this.roll.render();
+    this.roll.goToStart(); // resetView 之后再来一次，保证横向也归零
+    this.el.position.textContent = '1:1';
   }
 
   /* ---------------- 导出 ---------------- */

@@ -4,177 +4,52 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
   <meta name="theme-color" content="#080a0f" />
-  <title>网页钢琴 · Piano</title>
-  <meta name="description" content="纯前端网页钢琴：可触摸弹奏、电脑键盘演奏，也自带钢琴卷帘编曲器，支持导入导出多轨 MIDI。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1320'/%3E%3Crect x='5' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='10' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='15' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='20' y='7' width='4' height='18' fill='%23f2efe7'/%3E%3Crect x='25' y='7' width='3' height='18' fill='%23f2efe7'/%3E%3Crect x='8' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='13' y='7' width='3' height='11' fill='%23171b24'/%3E%3Crect x='23' y='7' width='3' height='11' fill='%23171b24'/%3E%3C/svg%3E" />
+  <title>网页钢琴 · Web Piano</title>
+  <meta name="description" content="纯前端网页钢琴：钢琴页可触摸 / 键盘弹奏，编曲页是类似 FL Studio 的钢琴卷帘，支持导入导出多轨 MIDI。" />
+  <link rel="icon" href="favicon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="css/style.css" />
-  <link rel="stylesheet" href="css/editor.css" />
+  <link rel="stylesheet" href="css/home.css" />
 </head>
-<body>
+<body data-route="home">
   <div id="app">
-    <header id="top">
-      <button id="settings" class="chip" type="button" aria-haspopup="dialog">⚙ 设置</button>
-      <button id="modeToggle" class="chip mode-chip" type="button" aria-pressed="false">🎼 编曲</button>
-      <button id="rotateBtn" class="icon top-icon" type="button" aria-label="横屏显示">⟳</button>
-      <div class="brand">🎹 <span>钢琴</span></div>
-      <div id="readout" class="readout">轻点琴键开始</div>
-      <span class="kbdhint">A–K 弹奏 · Z/X 换八度</span>
-    </header>
+    <main id="home">
+      <div id="homeInner">
+        <div id="homeHero">
+          <svg class="i home-logo" aria-hidden="true"><use href="#i-piano"></use></svg>
+          <h1>网页钢琴</h1>
+          <p class="home-sub">纯前端，打开就能弹。<br />想写曲子就去编曲页。</p>
+        </div>
 
-    <main id="stage" aria-label="钢琴键盘">
-      <div id="keys">
-        <div class="whites"></div>
-        <div class="blacks"></div>
+        <div id="homeCards">
+          <a class="home-card" href="piano/" data-route="piano">
+            <span class="home-card-icon">
+              <svg class="i" aria-hidden="true"><use href="#i-piano"></use></svg>
+            </span>
+            <span class="home-card-body">
+              <span class="home-card-title">钢琴</span>
+              <span class="home-card-desc">点键、电脑键盘、导入 MIDI 自动弹一遍</span>
+            </span>
+            <svg class="i home-card-go" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </a>
+
+          <a class="home-card" href="arrange/" data-route="arrange">
+            <span class="home-card-icon">
+              <svg class="i" aria-hidden="true"><use href="#i-roll"></use></svg>
+            </span>
+            <span class="home-card-body">
+              <span class="home-card-title">编曲</span>
+              <span class="home-card-desc">多轨钢琴卷帘，导出工程 / MIDI / 音频</span>
+            </span>
+            <svg class="i home-card-go" aria-hidden="true"><use href="#i-arrow-right"></use></svg>
+          </a>
+        </div>
+
+        <p class="home-foot">需要支持 Web Audio 与 ES 模块的现代浏览器</p>
       </div>
     </main>
-
-    <footer id="dock">
-      <button class="icon" id="scrollL" type="button" aria-label="向左一个八度">‹</button>
-      <button class="icon" id="scrollR" type="button" aria-label="向右一个八度">›</button>
-      <button class="chip" id="glideLock" type="button" aria-pressed="true" aria-label="锁定滑奏">🔒 滑奏</button>
-
-      <div id="transport" class="transport" hidden>
-        <button class="icon" id="midiPlay" type="button" aria-label="播放">▶</button>
-        <button class="icon" id="midiStop" type="button" aria-label="停止">⏹</button>
-        <div class="t-info">
-          <div id="midiName" class="t-name">—</div>
-          <div class="t-bar"><i id="midiProgress"></i></div>
-        </div>
-        <span id="midiTime" class="t-time">0:00</span>
-      </div>
-
-      <span class="dock-hint">左右滑动键盘换八度</span>
-    </footer>
-
-    <!-- ==================== 编曲模式 ==================== -->
-    <section id="editor" hidden aria-label="编曲模式">
-      <div id="editorBar">
-        <button id="edPlay" class="icon" type="button" aria-label="播放">▶</button>
-        <button id="edStop" class="icon" type="button" aria-label="停止">⏹</button>
-
-        <label class="ed-field">BPM
-          <input id="edBpm" type="number" min="20" max="300" step="1" value="120" />
-        </label>
-
-        <label class="ed-field">网格
-          <select id="edGrid">
-            <option value="1">1/4</option>
-            <option value="0.5">1/8</option>
-            <option value="0.25" selected>1/16</option>
-            <option value="0.125">1/32</option>
-          </select>
-        </label>
-
-        <label class="ed-field ed-name">
-          名字
-          <input id="edName" class="ed-name-input" type="text" value="未命名工程" maxlength="40"
-                 aria-label="工程名字" autocomplete="off" spellcheck="false" />
-        </label>
-
-        <button id="edZoomOut" class="icon" type="button" aria-label="时间轴缩小">－</button>
-        <button id="edZoomIn" class="icon" type="button" aria-label="时间轴放大">＋</button>
-        <button id="edRowOut" class="icon" type="button" aria-label="音高行变矮">▾</button>
-        <button id="edRowIn" class="icon" type="button" aria-label="音高行变高">▴</button>
-
-        <button id="edHand" class="chip" type="button" aria-pressed="false">✋ 移动</button>
-        <button id="edSelect" class="chip" type="button" aria-pressed="false">▭ 框选</button>
-        <button id="edCopy" class="chip" type="button">⧉ 复制</button>
-        <button id="edPaste" class="chip" type="button">📋 粘贴</button>
-        <button id="edDelete" class="chip" type="button">删除</button>
-        <button id="edImport" class="chip" type="button">📂 打开</button>
-        <button id="edSave" class="chip" type="button">⬇ 导出工程</button>
-        <button id="edExport" class="chip" type="button">导出 MIDI</button>
-        <button id="edAudio" class="chip" type="button">🎧 导出音频</button>
-
-        <span id="edPos" class="ed-pos">1:1</span>
-      </div>
-
-      <div id="editorMain">
-        <aside id="trackPanel">
-          <div class="track-head">
-            <span>音轨</span>
-            <button id="edAddTrack" class="track-mini" type="button" aria-label="添加音轨">＋</button>
-          </div>
-          <div id="trackList"></div>
-        </aside>
-
-        <div id="rollArea">
-          <canvas id="rollKeys" aria-label="音高键盘"></canvas>
-          <canvas id="rollCanvas" tabindex="0" aria-label="钢琴卷帘编辑区"></canvas>
-        </div>
-      </div>
-
-      <div id="edHint" class="ed-hint">点空白新建音符，拖右边缘改长度；拖顶部窄带移动音轨线；▭ 框选可批量操作</div>
-
-      <input id="importFile" type="file" accept=".mid,.midi,.mm,.mmp,audio/midi,audio/x-midi,application/x-midi,application/json" hidden />
-    </section>
-
-    <!-- ==================== 设置面板 ==================== -->
-    <div id="sheetMask" class="sheet-mask" hidden>
-      <div class="sheet" role="dialog" aria-modal="true" aria-label="设置">
-        <header class="sheet-head">
-          <span class="t">⚙ 设置</span>
-          <button id="sheetClose" class="icon" type="button" aria-label="关闭">✕</button>
-        </header>
-
-        <div class="sheet-body">
-          <div class="row">
-            <span class="k">🔊 音量</span>
-            <input id="volume" type="range" min="0" max="100" value="80" aria-label="音量" />
-          </div>
-
-          <div class="row">
-            <span class="k">🦶 延音</span>
-            <button id="sustain" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="延音"><i></i></button>
-          </div>
-
-          <div class="row">
-            <span class="k">🌫 混响</span>
-            <button id="reverb" class="toggle" type="button" role="switch" aria-pressed="true" aria-label="混响"><i></i></button>
-          </div>
-
-          <div class="row">
-            <span class="k">🏷 音名</span>
-            <button id="labels" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="显示音名"><i></i></button>
-          </div>
-
-          <div class="row">
-            <span class="k">🔍 键盘大小</span>
-            <input id="zoom" type="range" min="0" max="100" value="0" aria-label="键盘大小" />
-            <span id="zoomVal" class="val">自动</span>
-          </div>
-
-          <div class="divider"></div>
-          <div class="section-title">MIDI 自动演奏（演奏模式）</div>
-
-          <div class="row">
-            <span class="k">🎯 跟随琴键</span>
-            <button id="midiFollow" class="toggle" type="button" role="switch" aria-pressed="false" aria-label="播放时跟随琴键"><i></i></button>
-          </div>
-
-          <button id="importMidi" class="chip block" type="button">📂 导入 MIDI 文件</button>
-          <input id="midiFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,application/x-midi" hidden />
-          <div id="midiStatus" class="midi-status" hidden></div>
-
-          <p class="hint">演奏模式里导入 MIDI 会直接弹奏；要编辑、多轨编曲请切到「编曲」模式。</p>
-        </div>
-      </div>
-    </div>
-
-  </div>
-
-
-  <div id="rotateHint" class="rotate-hint" hidden>
-    <div class="rotate-card">
-      <div class="rotate-icon">⟳</div>
-      <p class="rotate-title">横屏体验更好</p>
-      <p class="rotate-desc">编曲模式和弹奏都更宽敞</p>
-      <button id="rotateGo" class="chip block" type="button">横屏显示</button>
-      <button id="rotateSkip" class="chip block ghost" type="button">继续竖屏</button>
-    </div>
   </div>
 
   <noscript>这个页面需要启用 JavaScript 才能弹奏。</noscript>
-  <script type="module" src="js/main.js"></script>
+  <script type="module" src="js/home.js"></script>
 </body>
 </html>

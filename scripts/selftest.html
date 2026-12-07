@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <title>selftest</title>
+</head>
+<body>
+  <pre id="out">running</pre>
+  <script>
+    // 本地自检：把三个页面分别加载进 iframe，收集报错并跑 DOM 断言。
+    // 断言都拿 iframe 里的 document 判断，结果写进 #out，
+    // 用无头浏览器 --dump-dom 读出来即可。
+
+    const PAGES = [
+      {
+        url: '/',
+        checks: [
+          ['顶栏存在', (d) => !!d.querySelector('#top')],
+          ['两张入口卡片', (d) => d.querySelectorAll('.home-card').length === 2],
+          ['卡片指向 piano / arrange', (d) => {
+            const hrefs = [...d.querySelectorAll('.home-card')].map((a) => a.getAttribute('href'));
+            return hrefs.includes('piano/') && hrefs.includes('arrange/');
+          }],
+          ['图标 sprite 已注入', (d) => d.querySelectorAll('#icon-sprite symbol').length >= 25],
+          ['电脑端无横屏提示', (d) => {
+            const el = d.querySelector('#rotateHint');
+            return !el || el.hidden === true;
+          }],
+        ],
+      },
+      {
+        url: '/piano/',
+        checks: [
+          ['键盘已生成', (d) => d.querySelectorAll('.key.white').length > 10],
+          ['黑键已生成', (d) => d.querySelectorAll('.key.black').length > 5],
+          ['设置按钮存在', (d) => !!d.querySelector('#settings')],
+          ['路由高亮在钢琴', (d) => d.querySelector('.route-chip[aria-current]')?.dataset.route === 'piano'],
+          ['顶栏文字无 emoji', (d) => !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF]/u.test(d.querySelector('#top').textContent)],
+          ['电脑端隐藏横屏按钮', (d) => d.querySelector('#rotateBtn')?.hidden === true],
+          ['电脑端无横屏提示', (d) => {
+            const el = d.querySelector('#rotateHint');
+            return !el || el.hidden === true;
+          }],
+          ['设置面板可打开', (d) => {
+            d.querySelector('#settings').click();
+            const open = d.querySelector('#sheetMask').hidden === false;
+            d.querySelector('#sheetClose').click();
+            return open && d.querySelector('#sheetMask').hidden === true;
+          }],
+        ],
+      },
+      {
+        url: '/arrange/',
+        checks: [
+          ['卷帘已初始化', (d) => !!d.querySelector('#trackList .track-row')],
+          ['音轨面板有 1 条', (d) => d.querySelectorAll('#trackList .track-row').length === 1],
+          ['工具栏图标是 svg', (d) => d.querySelectorAll('#editorBar .chip .i').length >= 8],
+          ['路由高亮在编曲', (d) => d.querySelector('.route-chip[aria-current]')?.dataset.route === 'arrange'],
+          ['位置显示 1:1', (d) => d.querySelector('#edPos')?.textContent === '1:1'],
+          ['音轨行用自绘图标', (d) => {
+            const buttons = d.querySelectorAll('#trackList .track-mini');
+            return buttons.length > 0 && [...buttons].every((b) => b.querySelector('svg use'));
+          }],
+          ['音轨行无 emoji', (d) => !/[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u2190-\u21FF\u2300-\u23FF\u25A0-\u25FF]/u.test(d.querySelector('#trackList').textContent)],
+          ['打开文件前会挂起（音轨线归零）', (d) => {
+            // 先把音轨线推到中间，再点「打开」，看是否被压回开头
+            const canvas = d.querySelector('#rollCanvas');
+            const rect = canvas.getBoundingClientRect();
+            canvas.dispatchEvent(new PointerEvent('pointerdown', {
+              bubbles: true, clientX: rect.left + 300, clientY: rect.top + 6,
+              pointerId: 1, button: 0,
+            }));
+            canvas.dispatchEvent(new PointerEvent('pointerup', {
+              bubbles: true, clientX: rect.left + 300, clientY: rect.top + 6,
+              pointerId: 1, button: 0,
+            }));
+            const moved = d.querySelector('#edPos').textContent;
+            d.querySelector('#edImport').click();
+            return moved !== '1:1' && d.querySelector('#edPos').textContent === '1:1';
+          }],
+          ['电脑端无横屏提示', (d) => {
+            const el = d.querySelector('#rotateHint');
+            return !el || el.hidden === true;
+          }],
+        ],
+      },
+    ];
+
+    const errors = [];
+    const results = [];
+
+    const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    async function testPage(spec) {
+      const frame = document.createElement('iframe');
+      frame.style.width = '1000px';
+      frame.style.height = '680px';
+      document.body.appendChild(frame);
+
+      await new Promise((resolve) => {
+        frame.addEventListener('load', resolve, { once: true });
+        frame.src = spec.url;
+      });
+
+      const win = frame.contentWindow;
+      win.addEventListener('error', (event) => errors.push(`${spec.url} :: ${event.message}`));
+      win.addEventListener('unhandledrejection', (event) => {
+        errors.push(`${spec.url} :: unhandled ${event.reason?.message || event.reason}`);
+      });
+
+      await wait(900);
+
+      const doc = frame.contentDocument;
+
+      for (const [name, check] of spec.checks) {
+        let pass = false;
+        let detail = '';
+        try {
+          pass = Boolean(check(doc));
+        } catch (error) {
+          detail = error.message;
+        }
+        results.push({ page: spec.url, name, pass, detail });
+      }
+
+      frame.remove();
+    }
+
+    (async () => {
+      for (const spec of PAGES) {
+        try {
+          await testPage(spec);
+        } catch (error) {
+          errors.push(`${spec.url} :: ${error.message}`);
+        }
+      }
+
+      const failed = results.filter((r) => !r.pass);
+      document.getElementById('out').textContent = JSON.stringify(
+        { total: results.length, failed: failed.length, failures: failed, errors },
+        null,
+        2,
+      );
+      document.title = failed.length || errors.length ? 'FAIL' : 'PASS';
+    })();
+  </script>
+</body>
+</html>

@@ -69,13 +69,13 @@ export class MidiPlayer {
 
     this.#tick();
     this.updateUI();
-    this.onStatus(`▶ 播放中 · ${this.name}`);
+    this.onStatus(`播放中 · ${this.name}`);
   }
 
   stop() {
     if (!this.loaded) return;
     this.#halt();
-    this.onStatus(`⏹ 已停止 · ${this.name}`);
+    this.onStatus(`已停止 · ${this.name}`);
   }
 
   #halt() {

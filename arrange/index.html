@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+  <meta name="theme-color" content="#080a0f" />
+  <title>编曲 · 钢琴卷帘 · 网页钢琴</title>
+  <meta name="description" content="网页钢琴的编曲页：多轨钢琴卷帘，支持框选、复制粘贴、导出工程 / MIDI / 音频。" />
+  <link rel="icon" href="../favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="../css/style.css" />
+  <link rel="stylesheet" href="../css/editor.css" />
+</head>
+<body data-route="arrange">
+  <div id="app">
+    <section id="editor" aria-label="编曲">
+      <div id="editorBar">
+        <button id="edPlay" class="icon" type="button" aria-label="播放">
+          <svg class="i" aria-hidden="true"><use href="#i-play"></use></svg>
+        </button>
+        <button id="edStop" class="icon" type="button" aria-label="停止">
+          <svg class="i" aria-hidden="true"><use href="#i-stop"></use></svg>
+        </button>
+
+        <label class="ed-field">BPM
+          <input id="edBpm" type="number" min="20" max="300" step="1" value="120" />
+        </label>
+
+        <label class="ed-field">网格
+          <select id="edGrid">
+            <option value="1">1/4</option>
+            <option value="0.5">1/8</option>
+            <option value="0.25" selected>1/16</option>
+            <option value="0.125">1/32</option>
+          </select>
+        </label>
+
+        <label class="ed-field ed-name">
+          名字
+          <input id="edName" class="ed-name-input" type="text" value="未命名工程" maxlength="40"
+                 aria-label="工程名字" autocomplete="off" spellcheck="false" />
+        </label>
+
+        <button id="edZoomOut" class="icon" type="button" aria-label="时间轴缩小">
+          <svg class="i" aria-hidden="true"><use href="#i-minus"></use></svg>
+        </button>
+        <button id="edZoomIn" class="icon" type="button" aria-label="时间轴放大">
+          <svg class="i" aria-hidden="true"><use href="#i-plus"></use></svg>
+        </button>
+        <button id="edRowOut" class="icon" type="button" aria-label="音高行变矮">
+          <svg class="i" aria-hidden="true"><use href="#i-row-shorter"></use></svg>
+        </button>
+        <button id="edRowIn" class="icon" type="button" aria-label="音高行变高">
+          <svg class="i" aria-hidden="true"><use href="#i-row-taller"></use></svg>
+        </button>
+
+        <button id="edHand" class="chip" type="button" aria-pressed="false">
+          <svg class="i" aria-hidden="true"><use href="#i-hand"></use></svg><span>移动</span>
+        </button>
+        <button id="edSelect" class="chip" type="button" aria-pressed="false">
+          <svg class="i" aria-hidden="true"><use href="#i-select"></use></svg><span>框选</span>
+        </button>
+        <button id="edCopy" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-copy"></use></svg><span>复制</span>
+        </button>
+        <button id="edPaste" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-paste"></use></svg><span>粘贴</span>
+        </button>
+        <button id="edDelete" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-trash"></use></svg><span>删除</span>
+        </button>
+        <button id="edImport" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-folder"></use></svg><span>打开</span>
+        </button>
+        <button id="edSave" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-download"></use></svg><span>导出工程</span>
+        </button>
+        <button id="edExport" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-midi"></use></svg><span>导出 MIDI</span>
+        </button>
+        <button id="edAudio" class="chip" type="button">
+          <svg class="i" aria-hidden="true"><use href="#i-headset"></use></svg><span>导出音频</span>
+        </button>
+
+        <span id="edPos" class="ed-pos">1:1</span>
+      </div>
+
+      <div id="editorMain">
+        <aside id="trackPanel">
+          <div class="track-head">
+            <span>音轨</span>
+            <button id="edAddTrack" class="track-mini" type="button" aria-label="添加音轨">
+              <svg class="i" aria-hidden="true"><use href="#i-plus"></use></svg>
+            </button>
+          </div>
+          <div id="trackList"></div>
+        </aside>
+
+        <div id="rollArea">
+          <canvas id="rollKeys" aria-label="音高键盘"></canvas>
+          <canvas id="rollCanvas" tabindex="0" aria-label="钢琴卷帘编辑区"></canvas>
+        </div>
+      </div>
+
+      <div id="edHint" class="ed-hint">点空白新建音符，拖右边缘改长度；拖顶部窄带移动音轨线；框选可批量操作</div>
+
+      <input id="importFile" type="file" accept=".mid,.midi,.mm,.mmp,audio/midi,audio/x-midi,application/x-midi,application/json" hidden />
+    </section>
+  </div>
+
+  <noscript>这个页面需要启用 JavaScript 才能编曲。</noscript>
+  <script type="module" src="../js/arrange.js"></script>
+</body>
+</html>

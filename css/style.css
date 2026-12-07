@@ -47,12 +47,61 @@ body {
   background: radial-gradient(120% 70% at 50% -10%, #1d2b46 0%, #0d1320 48%, #05070b 100%);
 }
 
+/* ---------- 图标 ---------- */
+/* 自绘图标统一尺寸 / 线宽口径。sprite 里的 symbol 用 currentColor 上色，
+   所以图标颜色永远跟按钮文字一致，不需要每个地方单独指定。 */
+.i {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  display: block;
+  fill: none;
+  stroke: none;
+  overflow: visible;
+  pointer-events: none;
+}
+
+#icon-sprite {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+/* sprite 里的 symbol 由 <use> 引用，不能让它占位 */
+#icon-sprite > symbol {
+  display: block;
+}
+
 /* ---------- 顶栏 ---------- */
 #top {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: calc(10px + env(safe-area-inset-top)) 14px 8px;
+}
+
+.route-nav {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.route-chip {
+  text-decoration: none;
+  padding: 0 11px;
+}
+
+.route-chip .i {
+  width: 15px;
+  height: 15px;
+}
+
+.route-chip[aria-current="page"] {
+  background: rgba(92, 200, 255, 0.16);
+  border-color: rgba(92, 200, 255, 0.45);
+  color: #c6ecff;
 }
 
 .brand {
@@ -62,6 +111,12 @@ body {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0.06em;
+}
+
+.brand-icon {
+  width: 18px;
+  height: 18px;
+  color: #9fd0ff;
 }
 
 .brand span {
@@ -105,6 +160,7 @@ body {
   gap: 5px;
   white-space: nowrap;
   cursor: pointer;
+  text-decoration: none;
   transition: background 0.15s, border-color 0.15s, color 0.15s, box-shadow 0.15s;
 }
 
@@ -284,17 +340,26 @@ body {
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.06);
   color: #cfd9e6;
-  font-size: 18px;
   line-height: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   flex: 0 0 auto;
+  text-decoration: none;
+}
+
+.icon .i {
+  width: 17px;
+  height: 17px;
 }
 
 .icon:active {
   background: rgba(255, 255, 255, 0.14);
+}
+
+.icon[hidden] {
+  display: none !important;
 }
 
 .dock-hint {
@@ -418,8 +483,17 @@ body {
 }
 
 .row .k {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-size: 13.5px;
   color: var(--ink);
+}
+
+.row .k .i {
+  width: 16px;
+  height: 16px;
+  color: var(--dim);
 }
 
 .row .val {
@@ -593,8 +667,12 @@ body {
 .top-icon {
   width: 30px;
   height: 30px;
-  font-size: 15px;
   flex: 0 0 auto;
+}
+
+.top-icon .i {
+  width: 15px;
+  height: 15px;
 }
 
 .chip.ghost {
@@ -604,6 +682,14 @@ body {
 }
 
 /* ---------- 横屏提示 ---------- */
+/* 电脑端不该看到「把手机横过来」那句：这里再用媒体查询兜一层，
+   就算 JS 判断出错（比如带触屏的笔记本），鼠标设备也永远不会显示。 */
+@media (hover: hover) and (pointer: fine) {
+  .rotate-hint {
+    display: none !important;
+  }
+}
+
 .rotate-hint {
   position: fixed;
   inset: 0;
@@ -630,10 +716,15 @@ body {
 }
 
 .rotate-icon {
-  font-size: 30px;
-  line-height: 1;
   margin-bottom: 10px;
   color: var(--accent);
+  display: flex;
+  justify-content: center;
+}
+
+.rotate-icon .i {
+  width: 30px;
+  height: 30px;
 }
 
 .rotate-title {
