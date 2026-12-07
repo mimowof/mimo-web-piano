@@ -49,7 +49,10 @@ export class PianoRoll {
     this.drag = null;
     this.dpr = 1;
     this.lastPaint = 0;
-    this.box = null; // 框选矩形 {x0,y0,x1,y1}
+    this.box = null; // 框选矩形（用拍 / 音高记，滚动也不会错位）
+    this.autoScrollId = null;
+    this.lastPoint = null;
+    this.clipboard = []; // 复制的音符（相对偏移）
 
     this.bindEvents();
   }
@@ -243,10 +246,15 @@ export class PianoRoll {
 
     // 框选矩形
     if (this.box) {
-      const x = Math.min(this.box.x0, this.box.x1);
-      const y = Math.min(this.box.y0, this.box.y1);
-      const w = Math.abs(this.box.x1 - this.box.x0);
-      const h = Math.abs(this.box.y1 - this.box.y0);
+      const leftBeat = Math.min(this.box.b0, this.box.b1);
+      const rightBeat = Math.max(this.box.b0, this.box.b1);
+      const highPitch = Math.max(this.box.p0, this.box.p1);
+      const lowPitch = Math.min(this.box.p0, this.box.p1);
+
+      const x = this.xOfBeat(leftBeat);
+      const y = this.yOfPitch(highPitch + 1);
+      const w = Math.max(0, this.xOfBeat(rightBeat) - x);
+      const h = Math.max(0, this.yOfPitch(lowPitch) - y);
 
       ctx.fillStyle = 'rgba(92, 200, 255, 0.12)';
       ctx.fillRect(x, y, w, h);
@@ -453,7 +461,9 @@ export class PianoRoll {
 
       // 框选模式：在空白处拉框
       if (this.selectionMode) {
-        this.box = { x0: x, y0: y, x1: x, y1: y, additive: event.shiftKey };
+        const b = this.beatAtX(x);
+        const p = this.pitchAtY(y);
+        this.box = { b0: b, p0: p, b1: b, p1: p, additive: event.shiftKey };
         this.drag = { mode: 'box' };
         this.render();
         return;
@@ -493,62 +503,16 @@ export class PianoRoll {
       if (!this.drag) return;
 
       const { x, y } = this.localPoint(event);
-      const drag = this.drag;
-
-      if (drag.mode === 'pan') {
-        this.scrollX = drag.scrollX - (x - drag.x);
-        this.scrollY = drag.scrollY - (y - drag.y);
-        this.clampScroll();
-        this.render();
-        return;
-      }
-
-      if (drag.mode === 'seek') {
-        this.host.seek?.(Math.max(0, this.snap(this.beatAtX(x))));
-        return;
-      }
-
-      if (drag.mode === 'box') {
-        if (this.box) {
-          this.box.x1 = x;
-          this.box.y1 = y;
-          this.render();
-        }
-        return;
-      }
-
-      if (drag.mode === 'moveSelection') {
-        this.moveSelection(x, y, drag);
-        return;
-      }
-
-      const project = this.host.getProject();
-      const track = project.tracks.find((t) => t.id === drag.trackId);
-      const note = track?.notes.find((n) => n.id === drag.noteId);
-      if (!note) return;
-
-      const beat = this.beatAtX(x);
-
-      if (drag.mode === 'create' || drag.mode === 'resize') {
-        const raw = beat - note.start;
-        note.length = Math.max(this.gridStep, this.snap(note.start + raw) - note.start);
-        if (note.length < this.gridStep) note.length = this.gridStep;
-      } else if (drag.mode === 'move') {
-        const deltaBeat = beat - drag.grabBeat;
-        note.start = Math.max(0, this.snap(drag.startBeat + deltaBeat));
-
-        const deltaPitch = this.pitchAtY(y) - drag.grabPitch;
-        note.midi = Math.max(NOTE_MIN, Math.min(NOTE_MAX, drag.startMidi + deltaPitch));
-      }
-
-      this.host.onChange?.();
-      this.render();
+      this.lastPoint = { x, y };
+      this.updateDrag(x, y);
+      this.startAutoScroll();
     });
 
     const finish = (event) => {
       if (!this.drag) return;
       const drag = this.drag;
       this.drag = null;
+      this.stopAutoScroll();
 
       if (drag.mode === 'seek') {
         this.host.seekEnd?.();
@@ -586,6 +550,107 @@ export class PianoRoll {
     }, { passive: false });
 
     deltaKeyScroll(this, canvas);
+  }
+
+  /** 拖动过程中的实时更新（指针移动和边缘自动滚动都会调它）。 */
+  updateDrag(x, y) {
+    const drag = this.drag;
+    if (!drag) return;
+
+    if (drag.mode === 'pan') {
+      this.scrollX = drag.scrollX - (x - drag.x);
+      this.scrollY = drag.scrollY - (y - drag.y);
+      this.clampScroll();
+      this.render();
+      return;
+    }
+
+    if (drag.mode === 'seek') {
+      this.host.seek?.(Math.max(0, this.snap(this.beatAtX(x))));
+      return;
+    }
+
+    if (drag.mode === 'box') {
+      if (this.box) {
+        this.box.b1 = this.beatAtX(x);
+        this.box.p1 = this.pitchAtY(y);
+        this.render();
+      }
+      return;
+    }
+
+    if (drag.mode === 'moveSelection') {
+      this.moveSelection(x, y, drag);
+      return;
+    }
+
+    const project = this.host.getProject();
+    const track = project.tracks.find((t) => t.id === drag.trackId);
+    const note = track?.notes.find((n) => n.id === drag.noteId);
+    if (!note) return;
+
+    const beat = this.beatAtX(x);
+
+    if (drag.mode === 'create' || drag.mode === 'resize') {
+      note.length = Math.max(this.gridStep, this.snap(beat) - note.start);
+      if (note.length < this.gridStep) note.length = this.gridStep;
+    } else if (drag.mode === 'move') {
+      const deltaBeat = beat - drag.grabBeat;
+      note.start = Math.max(0, this.snap(drag.startBeat + deltaBeat));
+
+      const deltaPitch = this.pitchAtY(y) - drag.grabPitch;
+      note.midi = Math.max(NOTE_MIN, Math.min(NOTE_MAX, drag.startMidi + deltaPitch));
+    }
+
+    this.host.onChange?.();
+    this.render();
+  }
+
+  /** 拖到画布边缘时自动滚动，方便选到画外 / 拖到远处。 */
+  startAutoScroll() {
+    if (this.autoScrollId) return;
+
+    const tick = () => {
+      this.autoScrollId = null;
+      if (!this.drag || !this.lastPoint) return;
+
+      const { x, y } = this.lastPoint;
+      const width = this.viewWidth;
+      const height = this.viewHeight;
+      const edge = 38;
+      const speed = 12;
+
+      let dx = 0;
+      let dy = 0;
+
+      if (x < edge) dx = -speed * (1 - x / edge);
+      else if (x > width - edge) dx = speed * (1 - (width - x) / edge);
+
+      if (y < edge) dy = -speed * (1 - y / edge);
+      else if (y > height - edge) dy = speed * (1 - (height - y) / edge);
+
+      if (dx === 0 && dy === 0) return;
+
+      const beforeX = this.scrollX;
+      const beforeY = this.scrollY;
+
+      this.scrollX += dx;
+      this.scrollY += dy;
+      this.clampScroll();
+
+      if (this.scrollX === beforeX && this.scrollY === beforeY) return;
+
+      this.updateDrag(x, y);
+      this.autoScrollId = requestAnimationFrame(tick);
+    };
+
+    this.autoScrollId = requestAnimationFrame(tick);
+  }
+
+  stopAutoScroll() {
+    if (this.autoScrollId) cancelAnimationFrame(this.autoScrollId);
+    this.autoScrollId = null;
+    this.lastPoint = null;
   }
 
   /* ---------------- 外部操作 ---------------- */
@@ -683,22 +748,17 @@ export class PianoRoll {
     this.box = null;
     if (!box) return;
 
-    const left = Math.min(box.x0, box.x1);
-    const right = Math.max(box.x0, box.x1);
-    const top = Math.min(box.y0, box.y1);
-    const bottom = Math.max(box.y0, box.y1);
+    const firstBeat = Math.min(box.b0, box.b1);
+    const lastBeat = Math.max(box.b0, box.b1);
+    const highPitch = Math.max(box.p0, box.p1);
+    const lowPitch = Math.min(box.p0, box.p1);
 
     // 太小的框当成「点空白处清空选择」
-    if (right - left < 4 && bottom - top < 4) {
+    if (this.xOfBeat(lastBeat) - this.xOfBeat(firstBeat) < 4 && (highPitch - lowPitch) * this.rowH < 4) {
       this.clearSelection();
       this.render();
       return;
     }
-
-    const firstBeat = this.beatAtX(left);
-    const lastBeat = this.beatAtX(right);
-    const highPitch = this.pitchAtY(top);
-    const lowPitch = this.pitchAtY(bottom);
 
     const picked = new Set();
 
@@ -728,6 +788,65 @@ export class PianoRoll {
     this.host.onSelectionChange?.();
     this.render();
     return picked.size;
+  }
+
+  /** 复制选中的音符（存相对偏移，粘贴时按音轨线位置落点）。 */
+  copySelection() {
+    const picked = [];
+
+    for (const track of this.host.getProject().tracks) {
+      for (const note of track.notes) {
+        if (this.selectedIds.has(note.id)) picked.push(note);
+      }
+    }
+
+    if (!picked.length) return 0;
+
+    const base = Math.min(...picked.map((note) => note.start));
+
+    this.clipboard = picked.map((note) => ({
+      offset: note.start - base,
+      length: note.length,
+      midi: note.midi,
+      velocity: note.velocity,
+      lyric: note.lyric,
+    }));
+
+    return this.clipboard.length;
+  }
+
+  /** 粘贴到指定音轨的 atBeat 处，粘完自动选中新音符。 */
+  pasteClipboard(trackId, atBeat) {
+    if (!this.clipboard.length) return 0;
+
+    const track = this.host.getProject().tracks.find((item) => item.id === trackId);
+    if (!track) return 0;
+
+    const base = Math.max(0, atBeat);
+    const created = this.clipboard.map((item) => {
+      const note = createNote({
+        start: base + item.offset,
+        length: item.length,
+        midi: item.midi,
+        velocity: item.velocity,
+      });
+      if (item.lyric) note.lyric = item.lyric;
+      track.notes.push(note);
+      return note;
+    });
+
+    this.selectedIds = new Set(created.map((note) => note.id));
+    this.selected = { trackId, noteId: created[0].id };
+
+    this.host.onChange?.();
+    this.host.onSelectionChange?.();
+    this.render();
+
+    return created.length;
+  }
+
+  hasClipboard() {
+    return this.clipboard.length > 0;
   }
 
   deleteSelected() {

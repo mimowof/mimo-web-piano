@@ -72,6 +72,8 @@
 
         <button id="edHand" class="chip" type="button" aria-pressed="false">✋ 移动</button>
         <button id="edSelect" class="chip" type="button" aria-pressed="false">▭ 框选</button>
+        <button id="edCopy" class="chip" type="button">⧉ 复制</button>
+        <button id="edPaste" class="chip" type="button">📋 粘贴</button>
         <button id="edDelete" class="chip" type="button">删除</button>
         <button id="edImport" class="chip" type="button">📂 打开</button>
         <button id="edSave" class="chip" type="button">💾 保存工程</button>
@@ -135,6 +137,25 @@
             <input id="zoom" type="range" min="0" max="100" value="0" aria-label="键盘大小" />
             <span id="zoomVal" class="val">自动</span>
           </div>
+
+          <div class="divider"></div>
+          <div class="section-title">文件保存</div>
+
+          <div class="row">
+            <span class="k">💾 保存位置</span>
+            <select id="saveMode" class="select-input">
+              <option value="download">浏览器下载目录</option>
+              <option value="share">系统分享（自己选位置）</option>
+              <option value="folder">指定文件夹</option>
+            </select>
+          </div>
+
+          <div class="row">
+            <span class="k">📁 文件夹</span>
+            <button id="pickFolder" class="chip" type="button">选择…</button>
+          </div>
+
+          <p id="saveHint" class="hint">手机浏览器不能直接指定文件夹；想放到别处，选「系统分享」再用文件管理器另存。</p>
 
           <div class="divider"></div>
           <div class="section-title">MIDI 自动演奏（演奏模式）</div>

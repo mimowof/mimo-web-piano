@@ -11,6 +11,7 @@ import { parseMidiFile } from './midi.js';
 import { noteName, noteFreq } from './notes.js';
 import { Editor } from './editor/editor.js';
 import { SampleBank } from './samples.js';
+import { FileSaver } from './save-file.js';
 
 const ZOOM_MAX_KEYS = 18;
 const ZOOM_MIN_KEYS = 5;
@@ -41,6 +42,10 @@ audio.onSampleProgress((done) => {
     showStatus(`钢琴采样 ${done}/${sampleBank.total}`);
   }
 });
+
+// 文件保存：下载 / 系统分享 / 指定文件夹（按设置自动选）
+const saver = new FileSaver(settings.get('saveMode'));
+saver.restore();
 
 const keybed = new Keybed($('keys'));
 const performer = new Performer(audio, keybed);
@@ -233,6 +238,55 @@ glideLock.addEventListener('click', () => {
   applyGlide(glideLock.getAttribute('aria-pressed') !== 'true');
 });
 
+/* ---------------- 保存位置设置 ---------------- */
+
+const saveModeSelect = $('saveMode');
+const saveHint = $('saveHint');
+
+function refreshSaveHint() {
+  const base = saver.describe();
+  saveHint.textContent = `${base}。手机浏览器不能直接指定文件夹，想放到别处可以选「系统分享」再另存。`;
+}
+
+async function applySaveMode(mode) {
+  saver.mode = mode;
+  saveModeSelect.value = mode;
+  settings.set('saveMode', mode);
+
+  if (mode === 'folder' && !saver.folderSupported) {
+    refreshSaveHint();
+    showStatus('这个浏览器不支持指定文件夹，已退回下载');
+    return;
+  }
+
+  if (mode === 'folder' && !saver.dirHandle) {
+    try {
+      await saver.pickFolder();
+    } catch {
+      // 用户取消就算了
+    }
+  }
+
+  refreshSaveHint();
+}
+
+saveModeSelect.addEventListener('change', () => {
+  applySaveMode(saveModeSelect.value);
+});
+
+$('pickFolder').addEventListener('click', async () => {
+  try {
+    const name = await saver.pickFolder();
+    saver.mode = 'folder';
+    saveModeSelect.value = 'folder';
+    settings.set('saveMode', 'folder');
+    refreshSaveHint();
+    showStatus(`保存文件夹：${name}`);
+  } catch (error) {
+    if (error?.name !== 'AbortError') showStatus(`选文件夹失败：${error.message || error}`);
+  }
+});
+
 /* ---------------- 启动 ---------------- */
 
 audio.setSustain(settings.get('sustain'));
@@ -240,6 +294,7 @@ keybed.setLabelsVisible(settings.get('labels'));
 applyVolume(settings.get('volume'));
 applyZoom(settings.get('zoom'));
 applyGlide(settings.get('glide'));
+applySaveMode(settings.get('saveMode'));
 
 requestAnimationFrame(() => keybed.centerOn(60));
 
@@ -264,7 +319,7 @@ window.addEventListener('blur', () => keybed.releasePointers());
 
 /* ---------------- 模式切换：演奏 / 编曲 ---------------- */
 
-const editor = new Editor({ audio });
+const editor = new Editor({ audio, saver });
 const modeToggle = $('modeToggle');
 const dockEl = $('dock');
 

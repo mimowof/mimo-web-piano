@@ -12,8 +12,9 @@ const MAX_BPM = 300;
 const DOUBLE_CLICK_MS = 350;
 
 export class Editor {
-  constructor({ audio }) {
+  constructor({ audio, saver }) {
     this.audio = audio;
+    this.saver = saver || null;
     this.project = createProject();
     this.activeTrackId = this.project.tracks[0].id;
     this.animationId = null;
@@ -45,6 +46,8 @@ export class Editor {
       hint: document.getElementById('edHint'),
       importFile: document.getElementById('importFile'),
       selectBtn: document.getElementById('edSelect'),
+      copyBtn: document.getElementById('edCopy'),
+      pasteBtn: document.getElementById('edPaste'),
       saveBtn: document.getElementById('edSave'),
       audioBtn: document.getElementById('edAudio'),
     };
@@ -178,6 +181,9 @@ export class Editor {
 
     el.saveBtn.addEventListener('click', () => this.saveProject());
     el.audioBtn.addEventListener('click', () => this.exportAudio());
+
+    el.copyBtn.addEventListener('click', () => this.copyNotes());
+    el.pasteBtn.addEventListener('click', () => this.pasteNotes());
     el.exportBtn.addEventListener('click', () => this.handleExport());
   }
 
@@ -192,6 +198,23 @@ export class Editor {
       if (this.roll?.hasSelection()) {
         event.preventDefault();
         this.roll.deleteSelected();
+      }
+    });
+
+    window.addEventListener('keydown', (event) => {
+      if (!this.visible) return;
+      if (!(event.ctrlKey || event.metaKey)) return;
+
+      const tag = event.target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+
+      const key = event.key.toLowerCase();
+      if (key === 'c') {
+        event.preventDefault();
+        this.copyNotes();
+      } else if (key === 'v') {
+        event.preventDefault();
+        this.pasteNotes();
       }
     });
 
@@ -243,6 +266,32 @@ export class Editor {
 
   /* ---------------- 保存 / 导出 ---------------- */
 
+  /* ---------------- 复制 / 粘贴 ---------------- */
+
+  copyNotes() {
+    const count = this.roll.copySelection();
+    if (!count) {
+      this.setHint('先用框选或点选选中音符，再复制');
+      return;
+    }
+    this.setHint(`已复制 ${count} 个音符（Ctrl/⌘+V 粘贴到音轨线位置）`);
+  }
+
+  pasteNotes() {
+    if (!this.roll.hasClipboard()) {
+      this.setHint('剪贴板是空的，先复制一段');
+      return;
+    }
+
+    const at = this.roll.playhead || 0;
+    const count = this.roll.pasteClipboard(this.activeTrackId, at);
+
+    if (count) {
+      const track = this.project.tracks.find((item) => item.id === this.activeTrackId);
+      this.setHint(`已粘贴 ${count} 个音符到「${track?.name || '当前音轨'}」· 第 ${formatPosition(at)} 拍`);
+    }
+  }
+
   saveProject() {
     const suggested = this.projectName || '我的曲子';
     const input = window.prompt('给这个工程起个名字（保存为 .mm）', suggested);
@@ -253,9 +302,8 @@ export class Editor {
 
     const text = serializeProject(this.project, name);
     const fileName = projectFileName(name);
-    downloadBlob(new Blob([text], { type: 'application/json' }), fileName);
 
-    this.setHint(`已保存工程 ${fileName}（可用「📂 导入」再打开）`);
+    this.#saveBlob(new Blob([text], { type: 'application/json' }), fileName, '工程');
   }
 
   async exportAudio() {
@@ -274,8 +322,7 @@ export class Editor {
       });
 
       const safe = (this.projectName || '钢琴').replace(/[\\/:*?"<>|]/g, '_');
-      downloadBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`);
-      this.setHint(`已导出音频 ${safe}.wav · ${seconds.toFixed(1)} 秒`);
+      this.#saveBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`, `音频（${seconds.toFixed(1)} 秒）`);
     } catch (error) {
       this.setHint(`导出音频失败：${error.message || error}`);
     }
@@ -429,6 +476,22 @@ export class Editor {
     } catch (error) {
       this.setHint(`导出失败：${error.message || error}`);
     }
+  }
+
+  /** 统一走 FileSaver：文件夹 / 系统分享 / 下载，按设置自动选。 */
+  async #saveBlob(blob, fileName, label) {
+    if (!this.saver) {
+      downloadBlob(blob, fileName);
+      this.setHint(`已保存 ${fileName}`);
+      return;
+    }
+
+    const result = await this.saver.save(blob, fileName);
+    const where = result.where === 'folder' ? (result.note || '指定文件夹')
+      : result.where === 'share' ? '系统分享'
+      : '下载目录';
+
+    this.setHint(`已保存 ${label} ${fileName} → ${where}${result.where === 'share' ? '' : ''}`);
   }
 
   /* ---------------- 杂项 ---------------- */
