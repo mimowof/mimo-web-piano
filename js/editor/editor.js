@@ -20,6 +20,7 @@ export class Editor {
     this.visible = false;
     this.scrubActive = new Set();
     this.scrubTimer = null;
+    this.projectName = '未命名工程';
 
     this.el = {
       root: document.getElementById('editor'),
@@ -43,6 +44,9 @@ export class Editor {
       rollKeys: document.getElementById('rollKeys'),
       hint: document.getElementById('edHint'),
       importFile: document.getElementById('importFile'),
+      selectBtn: document.getElementById('edSelect'),
+      saveBtn: document.getElementById('edSave'),
+      audioBtn: document.getElementById('edAudio'),
     };
 
     this.roll = null;
@@ -162,6 +166,18 @@ export class Editor {
     });
 
     el.addTrack.addEventListener('click', () => this.addTrack());
+
+    el.selectBtn.addEventListener('click', () => {
+      const next = el.selectBtn.getAttribute('aria-pressed') !== 'true';
+      el.selectBtn.setAttribute('aria-pressed', String(next));
+      this.roll.setSelectionMode(next);
+      this.setHint(next
+        ? '框选模式：在空白处拖出矩形选中多个音符，再拖动或删除'
+        : '框选已关闭');
+    });
+
+    el.saveBtn.addEventListener('click', () => this.saveProject());
+    el.audioBtn.addEventListener('click', () => this.exportAudio());
     el.exportBtn.addEventListener('click', () => this.handleExport());
   }
 
@@ -173,7 +189,7 @@ export class Editor {
       const tag = event.target?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-      if (this.roll?.selected) {
+      if (this.roll?.hasSelection()) {
         event.preventDefault();
         this.roll.deleteSelected();
       }
@@ -205,12 +221,63 @@ export class Editor {
   }
 
   async handleImport(file) {
+    const name = file.name.toLowerCase();
+
     try {
+      if (name.endsWith('.mm')) {
+        const project = parseProject(await file.text());
+        this.loadProject(project);
+        this.projectName = projectDisplayName(file.name);
+        this.setHint(`已打开工程「${this.projectName}」· ${project.tracks.length} 个音轨`);
+        return;
+      }
+
       const project = parseMidiToProject(await file.arrayBuffer());
       this.loadProject(project);
+      this.projectName = file.name.replace(/\.[^.]+$/, '') || this.projectName;
       this.setHint(`已导入 ${file.name} · ${project.tracks.length} 个音轨（替换了整个工程）`);
     } catch (error) {
       this.setHint(`导入失败：${error.message || error}`);
+    }
+  }
+
+  /* ---------------- 保存 / 导出 ---------------- */
+
+  saveProject() {
+    const suggested = this.projectName || '我的曲子';
+    const input = window.prompt('给这个工程起个名字（保存为 .mm）', suggested);
+    if (input === null) return;
+
+    const name = input.trim() || suggested;
+    this.projectName = name;
+
+    const text = serializeProject(this.project, name);
+    const fileName = projectFileName(name);
+    downloadBlob(new Blob([text], { type: 'application/json' }), fileName);
+
+    this.setHint(`已保存工程 ${fileName}（可用「📂 导入」再打开）`);
+  }
+
+  async exportAudio() {
+    if (!this.project.tracks.some((track) => track.notes.length)) {
+      this.setHint('工程里还没有音符');
+      return;
+    }
+
+    this.setHint('正在离线渲染音频…');
+
+    try {
+      const { wav, seconds } = await renderProjectToWav(this.project, {
+        bank: this.audio.bank,
+        volume: this.audio.volume,
+        reverb: this.audio.reverb,
+      });
+
+      const safe = (this.projectName || '钢琴').replace(/[\\/:*?"<>|]/g, '_');
+      downloadBlob(new Blob([wav], { type: 'audio/wav' }), `${safe}.wav`);
+      this.setHint(`已导出音频 ${safe}.wav · ${seconds.toFixed(1)} 秒`);
+    } catch (error) {
+      this.setHint(`导出音频失败：${error.message || error}`);
     }
   }
 
@@ -379,4 +446,15 @@ function formatPosition(beat) {
   const bar = Math.floor(beat / 4) + 1;
   const inBar = Math.floor(beat % 4) + 1;
   return `${bar}:${inBar}`;
+}
+
+function downloadBlob(blob, fileName) {
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
 }

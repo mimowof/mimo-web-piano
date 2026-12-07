@@ -71,9 +71,12 @@
         <button id="edRowIn" class="icon" type="button" aria-label="音高行变高">▴</button>
 
         <button id="edHand" class="chip" type="button" aria-pressed="false">✋ 移动</button>
+        <button id="edSelect" class="chip" type="button" aria-pressed="false">▭ 框选</button>
         <button id="edDelete" class="chip" type="button">删除</button>
-        <button id="edImport" class="chip" type="button">📂 导入 MIDI</button>
+        <button id="edImport" class="chip" type="button">📂 打开</button>
+        <button id="edSave" class="chip" type="button">💾 保存工程</button>
         <button id="edExport" class="chip" type="button">导出 MIDI</button>
+        <button id="edAudio" class="chip" type="button">🎧 导出音频</button>
 
         <span id="edPos" class="ed-pos">1:1</span>
       </div>
@@ -93,9 +96,9 @@
         </div>
       </div>
 
-      <div id="edHint" class="ed-hint">点空白处新建音符，拖右侧边缘改长度；拖谱面最上方那条窄带可移动音轨线</div>
+      <div id="edHint" class="ed-hint">点空白新建音符，拖右边缘改长度；拖顶部窄带移动音轨线；▭ 框选可批量操作</div>
 
-      <input id="importFile" type="file" accept=".mid,.midi,audio/midi,audio/x-midi,application/x-midi" hidden />
+      <input id="importFile" type="file" accept=".mid,.midi,.mm,audio/midi,audio/x-midi,application/x-midi,application/json" hidden />
     </section>
 
     <!-- ==================== 设置面板 ==================== -->

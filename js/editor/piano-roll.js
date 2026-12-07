@@ -41,12 +41,15 @@ export class PianoRoll {
     this.scrollY = 0;
     this.gridStep = 0.25; // 吸附网格（拍）
     this.handMode = false;
-    this.selected = null; // { trackId, noteId }
+    this.selected = null; // { trackId, noteId } 主选中（兼容旧逻辑）
+    this.selectedIds = new Set(); // 多选集合
+    this.selectionMode = false; // 框选模式
     this.playhead = 0;
     this.playing = false;
     this.drag = null;
     this.dpr = 1;
     this.lastPaint = 0;
+    this.box = null; // 框选矩形 {x0,y0,x1,y1}
 
     this.bindEvents();
   }
@@ -238,6 +241,22 @@ export class PianoRoll {
 
     for (const item of draws) this.drawNote(item);
 
+    // 框选矩形
+    if (this.box) {
+      const x = Math.min(this.box.x0, this.box.x1);
+      const y = Math.min(this.box.y0, this.box.y1);
+      const w = Math.abs(this.box.x1 - this.box.x0);
+      const h = Math.abs(this.box.y1 - this.box.y0);
+
+      ctx.fillStyle = 'rgba(92, 200, 255, 0.12)';
+      ctx.fillRect(x, y, w, h);
+      ctx.strokeStyle = 'rgba(92, 200, 255, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash([4, 3]);
+      ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, Math.round(w), Math.round(h));
+      ctx.setLineDash([]);
+    }
+
     // 音轨线
     {
       const x = this.xOfBeat(this.playhead);
@@ -282,7 +301,7 @@ export class PianoRoll {
 
     ctx.globalAlpha = 1;
 
-    const isSelected = this.selected && this.selected.noteId === note.id;
+    const isSelected = this.selectedIds.has(note.id);
     if (isSelected) {
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 1.5;
@@ -394,7 +413,28 @@ export class PianoRoll {
         if (hit.track.id !== this.host.getActiveTrackId()) {
           this.host.setActiveTrack(hit.track.id);
         }
-        this.selected = { trackId: hit.track.id, noteId: hit.note.id };
+
+        const id = hit.note.id;
+
+        if (this.selectionMode) {
+          // 框选模式下点音符：没选中就改成只选它，已选中就整组拖动
+          if (!this.selectedIds.has(id)) {
+            this.selectedIds = new Set([id]);
+            this.selected = { trackId: hit.track.id, noteId: id };
+          }
+          this.drag = {
+            mode: 'moveSelection',
+            startBeat: this.beatAtX(x),
+            startPitch: this.pitchAtY(y),
+            snapshot: this.snapshotSelection(),
+          };
+          this.host.onSelectionChange?.();
+          this.render();
+          return;
+        }
+
+        this.selectedIds = new Set([id]);
+        this.selected = { trackId: hit.track.id, noteId: id };
         this.host.onSelectionChange?.();
 
         this.drag = {
@@ -407,6 +447,14 @@ export class PianoRoll {
           grabBeat: this.beatAtX(x),
           grabPitch: this.pitchAtY(y),
         };
+        this.render();
+        return;
+      }
+
+      // 框选模式：在空白处拉框
+      if (this.selectionMode) {
+        this.box = { x0: x, y0: y, x1: x, y1: y, additive: event.shiftKey };
+        this.drag = { mode: 'box' };
         this.render();
         return;
       }
@@ -425,6 +473,7 @@ export class PianoRoll {
       });
 
       track.notes.push(note);
+      this.selectedIds = new Set([note.id]);
       this.selected = { trackId, noteId: note.id };
       this.drag = {
         mode: 'create',
@@ -459,6 +508,20 @@ export class PianoRoll {
         return;
       }
 
+      if (drag.mode === 'box') {
+        if (this.box) {
+          this.box.x1 = x;
+          this.box.y1 = y;
+          this.render();
+        }
+        return;
+      }
+
+      if (drag.mode === 'moveSelection') {
+        this.moveSelection(x, y, drag);
+        return;
+      }
+
       const project = this.host.getProject();
       const track = project.tracks.find((t) => t.id === drag.trackId);
       const note = track?.notes.find((n) => n.id === drag.noteId);
@@ -489,6 +552,11 @@ export class PianoRoll {
 
       if (drag.mode === 'seek') {
         this.host.seekEnd?.();
+      }
+
+      if (drag.mode === 'box') {
+        this.commitBox();
+        return;
       }
 
       if (drag.mode === 'move' || drag.mode === 'resize' || drag.mode === 'create') {
@@ -549,18 +617,133 @@ export class PianoRoll {
     this.render();
   }
 
-  deleteSelected() {
-    if (!this.selected) return false;
-    const project = this.host.getProject();
-    const track = project.tracks.find((t) => t.id === this.selected.trackId);
-    if (!track) return false;
+  /* ---------------- 多选 ---------------- */
 
-    const index = track.notes.findIndex((n) => n.id === this.selected.noteId);
-    if (index < 0) return false;
+  setSelectionMode(on) {
+    this.selectionMode = on;
+    if (!on) this.clearSelection();
+    this.canvas.style.cursor = on ? 'cell' : 'crosshair';
+    this.render();
+  }
 
-    track.notes.splice(index, 1);
+  hasSelection() {
+    return this.selectedIds.size > 0;
+  }
+
+  clearSelection() {
+    this.selectedIds = new Set();
     this.selected = null;
+    this.box = null;
     this.host.onSelectionChange?.();
+  }
+
+  /** 选中时记下起点，拖动过程中按相对位移批量改。 */
+  snapshotSelection() {
+    const project = this.host.getProject();
+    const snapshot = [];
+
+    for (const track of project.tracks) {
+      for (const note of track.notes) {
+        if (this.selectedIds.has(note.id)) {
+          snapshot.push({ id: note.id, start: note.start, midi: note.midi });
+        }
+      }
+    }
+
+    return snapshot;
+  }
+
+  moveSelection(x, y, drag) {
+    const project = this.host.getProject();
+    const byId = new Map();
+    for (const track of project.tracks) {
+      for (const note of track.notes) byId.set(note.id, note);
+    }
+
+    const rawDelta = this.beatAtX(x) - drag.startBeat;
+    const deltaBeat = Math.round(rawDelta / this.gridStep) * this.gridStep;
+    const deltaPitch = this.pitchAtY(y) - drag.startPitch;
+
+    if (deltaBeat === 0 && deltaPitch === 0) return;
+
+    for (const item of drag.snapshot) {
+      const note = byId.get(item.id);
+      if (!note) continue;
+      note.start = Math.max(0, item.start + deltaBeat);
+      note.midi = Math.max(NOTE_MIN, Math.min(NOTE_MAX, item.midi + deltaPitch));
+    }
+
+    this.host.onChange?.();
+    this.render();
+  }
+
+  /** 松开鼠标：按框选矩形挑出音符。 */
+  commitBox() {
+    const box = this.box;
+    this.box = null;
+    if (!box) return;
+
+    const left = Math.min(box.x0, box.x1);
+    const right = Math.max(box.x0, box.x1);
+    const top = Math.min(box.y0, box.y1);
+    const bottom = Math.max(box.y0, box.y1);
+
+    // 太小的框当成「点空白处清空选择」
+    if (right - left < 4 && bottom - top < 4) {
+      this.clearSelection();
+      this.render();
+      return;
+    }
+
+    const firstBeat = this.beatAtX(left);
+    const lastBeat = this.beatAtX(right);
+    const highPitch = this.pitchAtY(top);
+    const lowPitch = this.pitchAtY(bottom);
+
+    const picked = new Set();
+
+    for (const track of this.host.getProject().tracks) {
+      for (const note of track.notes) {
+        const noteEnd = note.start + note.length;
+        if (noteEnd < firstBeat || note.start > lastBeat) continue;
+        if (note.midi > highPitch + 1 || note.midi < lowPitch - 1) continue;
+        picked.add(note.id);
+      }
+    }
+
+    this.selectedIds = box.additive ? new Set([...this.selectedIds, ...picked]) : picked;
+    this.selected = picked.size ? { noteId: [...picked][0] } : null;
+
+    this.host.onSelectionChange?.();
+    this.render();
+  }
+
+  selectAll() {
+    const picked = new Set();
+    for (const track of this.host.getProject().tracks) {
+      for (const note of track.notes) picked.add(note.id);
+    }
+    this.selectedIds = picked;
+    this.selected = picked.size ? { noteId: [...picked][0] } : null;
+    this.host.onSelectionChange?.();
+    this.render();
+    return picked.size;
+  }
+
+  deleteSelected() {
+    const project = this.host.getProject();
+    if (!this.selectedIds.size) return false;
+
+    let removed = 0;
+    for (const track of project.tracks) {
+      const before = track.notes.length;
+      track.notes = track.notes.filter((note) => !this.selectedIds.has(note.id));
+      removed += before - track.notes.length;
+    }
+
+    if (!removed) return false;
+
+    this.clearSelection();
     this.host.onChange?.();
     this.render();
     return true;

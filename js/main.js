@@ -10,6 +10,7 @@ import { Settings } from './settings.js';
 import { parseMidiFile } from './midi.js';
 import { noteName, noteFreq } from './notes.js';
 import { Editor } from './editor/editor.js';
+import { SampleBank } from './samples.js';
 
 const ZOOM_MAX_KEYS = 18;
 const ZOOM_MIN_KEYS = 5;
@@ -30,6 +31,15 @@ const midiStatus = $('midiStatus');
 const audio = new AudioEngine({
   volume: settings.get('volume'),
   reverb: settings.get('reverb'),
+});
+
+// 真实钢琴采样（Salamander Grand Piano），首次出声时后台加载
+const sampleBank = new SampleBank('audio/');
+audio.attachBank(sampleBank);
+audio.onSampleProgress((done) => {
+  if (done % 6 === 0 || done === sampleBank.total) {
+    showStatus(`钢琴采样 ${done}/${sampleBank.total}`);
+  }
 });
 
 const keybed = new Keybed($('keys'));
